@@ -25,19 +25,16 @@ var (
 
 // view makes the window's interface. It runs once, as the window opens.
 func (a *app) view() {
+	bold := ui.NewSignal(false)
+	italic := ui.NewSignal(false)
+	toggled := s.Checked(s.Background(s.Palette.Accent.Alpha(0.18)))
+
 	ui.Column().Style(page).Children(func() {
-		ui.Text("go-code").Style(title)
-		ui.TextInput(a.name).Placeholder("Your name").Label("Name").Style(s.Width(240))
-		ui.Text(func() string {
-			if n := a.name.Get(); n != "" {
-				return "Hello, " + n + "!"
-			}
-			return "Hello!"
-		}).Style(muted)
-		ui.Row().Style(s.Gap(10)).Children(func() {
-			ui.Button("−").Style(s.Width(44)).OnClick(func() { a.count.Update(func(n int) int { return n - 1 }) })
-			ui.Textf("%d", a.count).Style(s.FontSize(20), s.Width(48), s.TextAlign(s.Center))
-			ui.PrimaryButton("+").Style(s.Width(44)).OnClick(func() { a.count.Update(func(n int) int { return n + 1 }) })
+		ui.Row().Style(page).Children(func() {
+			ui.ButtonBase().Group().Children(func() {
+				ui.Button("Bold").Style(toggled).Checked(bold).OnClick(func() { bold.Set(!bold.Peek()) })
+				ui.Button("Italic").Style(toggled).Checked(italic).OnClick(func() { italic.Set(!italic.Peek()) })
+			})
 		})
 	})
 }
@@ -47,10 +44,10 @@ func main() {
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:     "go-code",
-			Width:     480,
-			Height:    360,
-			MinWidth:  320,
-			MinHeight: 280,
+			Width:     1300,
+			Height:    800,
+			MinWidth:  400,
+			MinHeight: 270,
 			// Opens where the user left it last time.
 			StateKey: "main",
 			// The window shows the interface MyGo draws, not a web page.
