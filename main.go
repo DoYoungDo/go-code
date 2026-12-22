@@ -1,11 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"log"
+	"os"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // app is the state the window shows, in signals: the elements that show
@@ -18,24 +21,42 @@ type app struct {
 func newApp() *app { return &app{name: ui.NewSignal(""), count: ui.NewSignal(0)} }
 
 var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(24))
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(0), s.Padding(0))
 	title = s.Of(s.FontSize(26), s.FontWeight(s.Bold))
 	muted = s.TextColor(s.Palette.TextMuted)
 )
 
 // view makes the window's interface. It runs once, as the window opens.
 func (a *app) view() {
-	bold := ui.NewSignal(false)
-	italic := ui.NewSignal(false)
-	toggled := s.Checked(s.Background(s.Palette.Accent.Alpha(0.18)))
+	mailbox := ui.NewSignal("inbox")
+	unread := ui.NewSignal(3)
+
+	text, _ := os.ReadFile("/Volumes/Nas/projects-work/HBuilderX/HBuilder/workbenchwindow.cpp")
+	buf := editor.NewBuffer(string(text))
+	buf.SetLanguage(editor.LanguageNamed("cpp"))
+	st := &editor.State{Buffer: buf}
 
 	ui.Column().Style(page).Children(func() {
 		ui.Row().Style(page).Children(func() {
-			ui.ButtonBase().Group().Children(func() {
-				ui.Button("Bold").Style(toggled).Checked(bold).OnClick(func() { bold.Set(!bold.Peek()) })
-				ui.Button("Italic").Style(toggled).Checked(italic).OnClick(func() { italic.Set(!italic.Peek()) })
+			ui.Sidebar(mailbox, func() {}).
+				Style(s.Width(50), s.Height(s.Fill)).
+				Children(func() {
+					ui.SidebarItem("inbox", nil, "Inbox").
+						Children(func() {
+							ui.Show(func() bool { return unread.Get() > 0 }, func() {
+								ui.Badge(func() string { return fmt.Sprint(unread.Get()) })
+							})
+						})
+					ui.SidebarItem("sent", nil, "Sent")
+				})
+
+			ui.ZStack().Style(page, s.Height(s.Fill)).Children(func() {
+				editor.View(st).Style(s.Width(s.Fill), s.Height(s.Fill))
+				editor.Minimap(st).Style(s.Position(s.Absolute), s.Top(0), s.Height(s.Fill), s.Right(10))
 			})
+
 		})
+		ui.Box().Style(s.Height(20), s.Background(s.RGB(110, 152, 233)))
 	})
 }
 
