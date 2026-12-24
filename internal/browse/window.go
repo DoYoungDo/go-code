@@ -3,7 +3,6 @@ package browse
 import (
 	"log"
 	"os"
-	"path"
 
 	"github.com/DoYoungDo/go-code/internal/app"
 	"github.com/egoist/mygo"
@@ -76,7 +75,7 @@ import (
 //			ui.Box().Style(s.Height(20), s.Background(s.RGB(110, 152, 233)))
 //		})
 //	}
-type window struct {
+type Workbench struct {
 	w *mygo.Window
 }
 
@@ -88,7 +87,7 @@ const (
 	Bottom  ActivetyBarPosition = "bottom"
 )
 
-func (w *window) View() {
+func (w *Workbench) View() {
 	s1 := ui.NewSignal[float32](220)
 	s2 := ui.NewSignal[float32](220)
 	s3 := ui.NewSignal[float32](220)
@@ -96,10 +95,10 @@ func (w *window) View() {
 	text, _ := os.ReadFile("internal/browse/window.go")
 	buf := editor.NewBuffer(string(text))
 	buf.SetLanguage(editor.LanguageNamed("go"))
-	st := &editor.State{Buffer: buf}
+	// st := &editor.State{Buffer: buf}
 
 	s5 := ui.NewSignal("")
-	s6 := ui.NewSignal("")
+	// s6 := ui.NewSignal("")
 
 	term, err := terminal.New(terminal.Options{})
 	if err != nil {
@@ -111,8 +110,8 @@ func (w *window) View() {
 		Kids []*Node
 	}
 
-	chosen := ui.NewSignal("main.go")
-	open := ui.NewSet("./")
+	// chosen := ui.NewSignal("main.go")
+	// open := ui.NewSet("./")
 	root := make([]*Node, 0)
 	root = append(root, &Node{Path: "./"})
 	root[0].Kids = make([]*Node, 0)
@@ -125,11 +124,23 @@ func (w *window) View() {
 	rightPaneHide := ui.NewSignal(true)
 	activetyBarPostion := ui.NewSignal(Default)
 
-	ui.Column().Style(s.Height(s.Fill)).Children(func() {
+	tab := ui.NewSignal(0)
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		// Top
 		ui.Box().Style(s.Width(s.Fill), s.Height(30), s.Background(s.RGB(220, 121, 47))).Hidden(toolBarHide)
 		// Mid
-		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Position(s.Absolute), s.Top(func() float32 {
+			if toolBarHide.Get() {
+				return 0
+			}
+			return 30
+		}), s.Bottom(func() float32 {
+			if statusBarHide.Get() {
+				return 0
+			}
+			return 20
+		})).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Sidebar(s5, func() {
 					ui.SidebarItem("11", nil, "1").Style(s.Width(s.Fill), s.Height(50)).
@@ -171,62 +182,76 @@ func (w *window) View() {
 				ui.Split(s1, func() {
 					// Left
 					ui.Box().Style(s.Width(20), s.Height(s.Fill)).Children(func() {
-						ui.Column().Children(func() {
-							ui.Sidebar(s6, func() {
-								ui.SidebarItem("11", nil, "1").Style(s.Width(s.Fill), s.Height(50)).
-									OnClick(func() {
+						ui.Box().Children(func() {
+							tabs := ui.TabsBase(tab)
+							tabs.List.Style(s.Direction(s.Horizontal), s.Gap(5)).Children(func() {
+								for _, name := range []string{"1", "2", "3", "4", "5", "6"} {
+									tabs.Tab().Label(name).Style(s.Width(30)).Children(func() { ui.Text(name) }).OnClick(func() {
+										if name == "6" {
+											activetyBarPostion.Update(func(abp ActivetyBarPosition) ActivetyBarPosition {
+												if abp == Top {
+													return Bottom
+												}
+												return abp
+											})
+										}
 									})
-								ui.SidebarItem("22", nil, "2").Style(s.Width(s.Fill), s.Height(50)).
-									OnClick(func() {
-									})
-								ui.SidebarItem("33", nil, "3").Style(s.Width(s.Fill), s.Height(50)).
-									OnClick(func() {
-									})
-								ui.SidebarItem("44", nil, "4").Style(s.Width(s.Fill), s.Height(50)).
-									OnClick(func() {
-									})
-								ui.SidebarItem("55", nil, "5").Style(s.Width(s.Fill), s.Height(50)).
-									OnClick(func() {
-									})
-								ui.SidebarItem("66", nil, "6").Style(s.Width(s.Fill), s.Height(50)).
-									OnClick(func() {
-										activetyBarPostion.Update(func(abp ActivetyBarPosition) ActivetyBarPosition {
-											if abp == Top {
-												return Default
-											}
-											return abp
-										})
-									})
-							}).
-								Direction(ui.RightToLeft).
-								Style(s.Width(50), s.Height(s.Fill), s.Margin(0), s.Padding(0)).Hidden(func() bool {
-								if activetyBarPostion.Get() == Default {
-									return true
 								}
-								return false
 							})
+						}).Style(s.Width(s.Fill), s.Height(30), s.MinHeight(30), s.MaxHeight(30)).Hidden(func() bool {
+							if activetyBarPostion.Get() == Top {
+								return false
+							}
+							return true
+						})
 
-							ui.Tree(root,
-								func(n *Node) string { return n.Path },
-								func(n *Node) []*Node { return n.Kids },
-								func(n *Node, r ui.TreeRow) {
-									ui.Text(path.Base(n.Path)).Style(s.NoWrap(true))
-								},
-							).Style(s.Width(s.Fill), s.Height(s.Fill)).Select(chosen).Expanded(open).
-								RowLabel(func(n *Node) string { return path.Base(n.Path) }).
-								Label("Files")
+						ui.Box().Children(func() {
+							// ui.Tree(root,
+							// 	func(n *Node) string { return n.Path },
+							// 	func(n *Node) []*Node { return n.Kids },
+							// 	func(n *Node, r ui.TreeRow) {
+							// 		ui.Text(path.Base(n.Path)).Style(s.NoWrap(true))
+							// 	},
+							// ).Style(s.Width(s.Fill), s.Height(s.Fill)).Select(chosen).Expanded(open).
+							// 	RowLabel(func(n *Node) string { return path.Base(n.Path) }).
+							// 	Label("Files")
+							ui.Button("tree")
+							ui.Spacer()
+						}).Style(s.Width(s.Fill), s.Height(s.Fill))
+
+						ui.Box().Children(func() {
+							tabs := ui.TabsBase(tab)
+							tabs.List.Style(s.Direction(s.Horizontal), s.Gap(5)).Children(func() {
+								for _, name := range []string{"1", "2", "3", "4", "5", "6"} {
+									tabs.Tab().Label(name).Style(s.Width(30)).Children(func() { ui.Text(name) }).OnClick(func() {
+										if name == "6" {
+											activetyBarPostion.Update(func(abp ActivetyBarPosition) ActivetyBarPosition {
+												if abp == Bottom {
+													return Default
+												}
+												return abp
+											})
+										}
+									})
+								}
+							})
+						}).Style(s.Width(s.Fill), s.Height(30), s.MinHeight(30), s.MaxHeight(30), s.Position(s.Absolute), s.Bottom(0)).Hidden(func() bool {
+							if activetyBarPostion.Get() == Bottom {
+								return false
+							}
+							return true
 						})
 					})
 				}, func() {
 					ui.Split(s2, func() {
 						ui.SplitVertical(s3, func() {
-							// Mid-Top
+							// // Mid-Top
 							ui.Box().Style(s.Height(s.Fill)).Children(func() {
-								ui.ZStack().Style(s.Height(s.Fill)).Children(func() {
-									editor.View(st).Style(s.Background(s.RGB(249, 228, 198)), s.Opacity(0.9), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
-									})
-									editor.Minimap(st).Style(s.Position(s.Absolute), s.Top(0), s.Height(s.Fill), s.Right(10))
-								})
+								// 	ui.ZStack().Style(s.Height(s.Fill)).Children(func() {
+								// 		editor.View(st).Style(s.Background(s.RGB(249, 228, 198)), s.Opacity(0.9), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+								// 		})
+								// 		editor.Minimap(st).Style(s.Position(s.Absolute), s.Top(0), s.Height(s.Fill), s.Right(10))
+								// 	})
 							})
 						}, func() {
 							// Mid-Bottom
@@ -242,12 +267,12 @@ func (w *window) View() {
 			})
 		})
 		// Bottom
-		ui.Box().Style(s.Width(s.Fill), s.Height(20), s.Background(s.RGB(110, 152, 233))).Hidden(statusBarHide)
+		ui.Box().Style(s.Width(s.Fill), s.Height(20), s.MinHeight(20), s.MaxHeight(20), s.Position(s.Absolute), s.Bottom(0), s.Background(s.RGB(110, 152, 233))).Hidden(statusBarHide)
 	})
 }
 
 func NewWindow(a *app.App) *mygo.Window {
-	window := &window{}
+	window := &Workbench{}
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "go-code",
 		Width:     1300,
