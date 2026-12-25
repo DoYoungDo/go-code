@@ -2,6 +2,7 @@ package browse
 
 import (
 	"github.com/DoYoungDo/go-code/internal/app"
+	"github.com/DoYoungDo/go-code/internal/icons"
 	"github.com/DoYoungDo/go-code/internal/theme"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -56,8 +57,13 @@ const (
 )
 
 var (
-	ToolBarStyle   = s.Of(s.Width(s.Fill), s.Height(ToolBarHeight), s.MinHeight(ToolBarHeight), s.MaxHeight(ToolBarHeight))
-	StatusBarStyle = s.Of(s.Width(s.Fill), s.Height(StatusBarHeight), s.MinHeight(StatusBarHeight), s.MaxHeight(StatusBarHeight), s.Position(s.Absolute), s.Bottom(0))
+	WindowStyle  = s.Of(s.Width(s.Fill), s.Height(s.Fill) /* , s.Background(s.RGB(158, 233, 53)) */)
+	ToolBarStyle = s.Of(s.Width(s.Fill), s.Height(ToolBarHeight), s.MinHeight(ToolBarHeight), s.MaxHeight(ToolBarHeight),
+		s.BorderWidth(0, 0, 1, 0),
+		s.BorderColor(s.RGB(86, 88, 88)))
+	StatusBarStyle = s.Of(s.Width(s.Fill), s.Height(StatusBarHeight), s.MinHeight(StatusBarHeight), s.MaxHeight(StatusBarHeight), s.Position(s.Absolute), s.Bottom(0),
+		s.BorderWidth(1, 0, 0, 0),
+		s.BorderColor(s.RGB(86, 88, 88)))
 )
 
 func newWorkBench() *Workbench {
@@ -97,9 +103,9 @@ func newWorkBench() *Workbench {
 func (w *Workbench) View() {
 	space := theme.Space0
 
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.Column().Style(WindowStyle).Children(func() {
 		// tool bar
-		ui.Box().Style(ToolBarStyle, s.Background(s.RGB(220, 121, 47))).Hidden(w.memo_toolBarHide)
+		ui.Box().Style(ToolBarStyle).Hidden(w.memo_toolBarHide)
 		ui.Row().Children(func() {
 			// left active bar
 			w.activeBarView(ABD_Default)
@@ -110,46 +116,7 @@ func (w *Workbench) View() {
 				}, func() {
 					ui.Split(w.sig_rightSplit, func() {
 						ui.SplitVertical(w.sig_midSplit, func() {
-							ui.Text("mid panle")
-							ui.Button("tool bar visible").OnClick(func() {
-								w.sig_toolBarHide.Update(func(b bool) bool { return !b })
-							})
-							ui.Button("status bar visible").OnClick(func() {
-								w.sig_statusBarHide.Update(func(b bool) bool { return !b })
-							})
-							ui.Spacer()
-							ui.Button("active bar visible").OnClick(func() {
-								w.sig_activeBarHide.Update(func(b bool) bool { return !b })
-							})
-							ui.Button("active bar left").OnClick(func() {
-								w.sig_activeBarDirection.Set(ABD_Default)
-							})
-							ui.Button("active bar left top").OnClick(func() {
-								w.sig_activeBarDirection.Set(ABD_Default_Top)
-							})
-							ui.Button("active bar let bottom").OnClick(func() {
-								w.sig_activeBarDirection.Set(ABD_Default_Bottom)
-							})
-							ui.Button("active bar right").OnClick(func() {
-								w.sig_activeBarDirection.Set(ABD_Right)
-							})
-							ui.Button("active bar right top").OnClick(func() {
-								w.sig_activeBarDirection.Set(ABD_Right_Top)
-							})
-							ui.Button("active bar right bottom").OnClick(func() {
-								w.sig_activeBarDirection.Set(ABD_Right_Bottom)
-							})
-							ui.Spacer()
-
-							ui.Button("left panle visibble").OnClick(func() {
-								w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
-							})
-							ui.Button("right panle visibble").OnClick(func() {
-								w.sig_rightPanelHide.Update(func(b bool) bool { return !b })
-							})
-							ui.Button("bottom panle visibble").OnClick(func() {
-								w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
-							})
+							w.centerPanelView()
 						}, func() {
 							w.bottomPanelView()
 						}).Second().Collapsed(w.memo_bottomPanelHide).Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -167,7 +134,7 @@ func (w *Workbench) View() {
 					return VerticalActiveBarWidth + float32(space)
 				}
 				return 0
-			}), s.Top(0), s.Bottom(0), s.Background(s.RGB(50, 214, 82)), s.Margin(0), s.Padding(0))
+			}), s.Top(0), s.Bottom(0))
 
 			// right active bar
 			w.activeBarView(ABD_Right).Style(s.Position(s.Absolute), s.Right(0))
@@ -183,28 +150,86 @@ func (w *Workbench) View() {
 			return StatusBarHeight + float32(space)
 		}), s.Left(0), s.Right(0), s.Margin(0), s.Padding(0))
 		// status bar
-		ui.Box().Style(StatusBarStyle, s.Background(s.RGB(110, 152, 233))).Hidden(w.memo_statusBarHide)
+		ui.Box().Style(StatusBarStyle).Hidden(w.memo_statusBarHide)
 	})
 }
 
 func (w *Workbench) activeBarView(abc ActiveBarDirection) ui.Element {
-	return ui.Box().Hidden(w.activeBarHideFunc(abc)).Style(s.Width(VerticalActiveBarWidth), s.Height(s.Fill), s.Background(s.RGB(196, 148, 255)))
+	return ui.Box().Hidden(w.activeBarHideFunc(abc)).Style(
+		s.Width(VerticalActiveBarWidth),
+		s.Height(s.Fill),
+		s.BorderWidth(0, 1, 0, 0),
+		s.BorderColor(s.RGB(86, 88, 88)),
+	).Children(func() {
+		ui.Button("").Children(func() {
+			ui.Icon(icons.Folders).Style(s.Width(20), s.Height(20))
+		}).Tooltip("folders").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+		ui.Spacer()
+		ui.Button("").Children(func() {
+			ui.Icon(icons.Setting).Style(s.Width(20), s.Height(20))
+		}).Tooltip("Setting").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+	})
 }
 func (w *Workbench) activeBarHideFunc(abd ActiveBarDirection) func() bool {
 	return func() bool {
 		return w.memo_activeBarDirection.Get() != abd || w.memo_activeBarHide.Get()
 	}
 }
-func (w *Workbench) leftPanelView() ui.Element {
-	return ui.Box()
+func (w *Workbench) leftPanelView() {
+	ui.Box().Children(func() {
+
+	}).Style(s.Grow(1))
 }
 
-func (w *Workbench) rightPanelView() ui.Element {
-	return ui.Box()
+func (w *Workbench) rightPanelView() {
+	ui.Box()
 }
 
-func (w *Workbench) bottomPanelView() ui.Element {
-	return ui.Box()
+func (w *Workbench) bottomPanelView() {
+	ui.Box()
+}
+
+func (w *Workbench) centerPanelView() {
+	ui.Text("mid panle")
+	ui.Button("tool bar visible").OnClick(func() {
+		w.sig_toolBarHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Button("status bar visible").OnClick(func() {
+		w.sig_statusBarHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Spacer()
+	ui.Button("active bar visible").OnClick(func() {
+		w.sig_activeBarHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Button("active bar left").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Default)
+	})
+	ui.Button("active bar left top").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Default_Top)
+	})
+	ui.Button("active bar let bottom").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Default_Bottom)
+	})
+	ui.Button("active bar right").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Right)
+	})
+	ui.Button("active bar right top").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Right_Top)
+	})
+	ui.Button("active bar right bottom").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Right_Bottom)
+	})
+	ui.Spacer()
+
+	ui.Button("left panle visibble").OnClick(func() {
+		w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Button("right panle visibble").OnClick(func() {
+		w.sig_rightPanelHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Button("bottom panle visibble").OnClick(func() {
+		w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
+	})
 }
 
 func NewWindow(a *app.App) *mygo.Window {
