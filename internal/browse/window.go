@@ -12,6 +12,8 @@ type Workbench struct {
 	w *mygo.Window
 
 	sig_activeBarDirection *ui.Signal[ActiveBarDirection]
+	sig_activeBarHide      *ui.Signal[bool]
+	memo_activeBarHide     *ui.Memo[bool]
 
 	sig_toolBarHide    *ui.Signal[bool]
 	memo_toolBarHide   *ui.Memo[bool]
@@ -53,18 +55,58 @@ const (
 	HorizontalActiveBarHeight = 30
 )
 
+var (
+	ToolBarStyle   = s.Of(s.Width(s.Fill), s.Height(ToolBarHeight), s.MinHeight(ToolBarHeight), s.MaxHeight(ToolBarHeight))
+	StatusBarStyle = s.Of(s.Width(s.Fill), s.Height(StatusBarHeight), s.MinHeight(StatusBarHeight), s.MaxHeight(StatusBarHeight), s.Position(s.Absolute), s.Bottom(0))
+)
+
+func newWorkBench() *Workbench {
+	workbench := &Workbench{
+		sig_activeBarDirection: ui.NewSignal(ABD_Default),
+		sig_activeBarHide:      ui.NewSignal(false),
+
+		sig_toolBarHide:   ui.NewSignal(false),
+		sig_statusBarHide: ui.NewSignal(false),
+
+		sig_leftPanelHide:   ui.NewSignal(false),
+		sig_rightPanelHide:  ui.NewSignal(true),
+		sig_bottomPanelHide: ui.NewSignal(true),
+
+		sig_leftSplit:  ui.NewSignal[float32](220),
+		sig_rightSplit: ui.NewSignal[float32](220),
+		sig_midSplit:   ui.NewSignal[float32](220),
+	}
+	workbench.memo_activeBarDirection = ui.NewMemo(func() ActiveBarDirection { return workbench.sig_activeBarDirection.Get() })
+	workbench.memo_activeBarHide = ui.NewMemo(func() bool { return workbench.sig_activeBarHide.Get() })
+
+	workbench.memo_toolBarHide = ui.NewMemo(func() bool { return workbench.sig_toolBarHide.Get() })
+	workbench.memo_statusBarHide = ui.NewMemo(func() bool { return workbench.sig_statusBarHide.Get() })
+
+	workbench.memo_leftPanelHide = ui.NewMemo(func() bool { return workbench.sig_leftPanelHide.Get() })
+	workbench.memo_rightPanelHide = ui.NewMemo(func() bool { return workbench.sig_rightPanelHide.Get() })
+	workbench.memo_bottomPanelHide = ui.NewMemo(func() bool { return workbench.sig_bottomPanelHide.Get() })
+
+	workbench.memo_leftSplit = ui.NewMemo(func() float32 { return workbench.sig_leftSplit.Get() })
+	workbench.memo_rightSplit = ui.NewMemo(func() float32 { return workbench.sig_rightSplit.Get() })
+	workbench.memo_midSplit = ui.NewMemo(func() float32 { return workbench.sig_midSplit.Get() })
+	workbench.memo_midSplit = ui.NewMemo(func() float32 { return workbench.sig_midSplit.Get() })
+
+	return workbench
+}
+
 func (w *Workbench) View() {
-	space := theme.Space2
+	space := theme.Space0
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		// tool bar
-		ui.Box().Style(s.Width(s.Fill), s.Height(30), s.Background(s.RGB(220, 121, 47))).Hidden(w.memo_toolBarHide)
+		ui.Box().Style(ToolBarStyle, s.Background(s.RGB(220, 121, 47))).Hidden(w.memo_toolBarHide)
 		ui.Row().Children(func() {
 			// left active bar
-			ui.Box().Style(s.Width(45), s.Height(s.Fill), s.Background(s.RGB(166, 185, 115)), s.Opacity(0.3)).Hidden(w.activeBarHideFunc(ABD_Default))
+			w.activeBarView(ABD_Default)
+
 			ui.Box().Children(func() {
 				ui.Split(w.sig_leftSplit, func() {
-					ui.Text("left panle")
+					w.leftPanelView()
 				}, func() {
 					ui.Split(w.sig_rightSplit, func() {
 						ui.SplitVertical(w.sig_midSplit, func() {
@@ -76,6 +118,9 @@ func (w *Workbench) View() {
 								w.sig_statusBarHide.Update(func(b bool) bool { return !b })
 							})
 							ui.Spacer()
+							ui.Button("active bar visible").OnClick(func() {
+								w.sig_activeBarHide.Update(func(b bool) bool { return !b })
+							})
 							ui.Button("active bar left").OnClick(func() {
 								w.sig_activeBarDirection.Set(ABD_Default)
 							})
@@ -106,25 +151,26 @@ func (w *Workbench) View() {
 								w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
 							})
 						}, func() {
-							ui.Text("bottom panle")
+							w.bottomPanelView()
 						}).Second().Collapsed(w.memo_bottomPanelHide).Style(s.Width(s.Fill), s.Height(s.Fill))
 					}, func() {
-						ui.Text("right panle")
+						w.rightPanelView()
 					}).Second().Collapsed(w.memo_rightPanelHide).Style(s.Width(s.Fill), s.Height(s.Fill))
 				}).Collapsed(w.memo_leftPanelHide).Style(s.Width(s.Fill), s.Height(s.Fill), s.Opacity(0.4))
 			}).Style(s.Position(s.Absolute), s.Left(func() float32 {
-				if w.memo_activeBarDirection.Get() == ABD_Default {
+				if w.memo_activeBarDirection.Get() == ABD_Default && !w.memo_activeBarHide.Get() {
 					return VerticalActiveBarWidth + float32(space)
 				}
 				return 0
 			}), s.Right(func() float32 {
-				if w.memo_activeBarDirection.Get() == ABD_Right {
+				if w.memo_activeBarDirection.Get() == ABD_Right && !w.memo_activeBarHide.Get() {
 					return VerticalActiveBarWidth + float32(space)
 				}
 				return 0
-			}), s.Top(0), s.Bottom(0), s.Background(s.RGB(50, 214, 82)))
+			}), s.Top(0), s.Bottom(0), s.Background(s.RGB(50, 214, 82)), s.Margin(0), s.Padding(0))
+
 			// right active bar
-			ui.Box().Style(s.Width(45), s.Height(s.Fill), s.Background(s.RGB(49, 227, 225)), s.Position(s.Absolute), s.Right(0), s.Opacity(0.3)).Hidden(w.activeBarHideFunc(ABD_Right))
+			w.activeBarView(ABD_Right).Style(s.Position(s.Absolute), s.Right(0))
 		}).Style(s.Position(s.Absolute), s.Top(func() float32 {
 			if w.memo_toolBarHide.Get() {
 				return 0
@@ -135,46 +181,34 @@ func (w *Workbench) View() {
 				return 0
 			}
 			return StatusBarHeight + float32(space)
-		}), s.Left(0), s.Right(0))
+		}), s.Left(0), s.Right(0), s.Margin(0), s.Padding(0))
 		// status bar
-		ui.Box().Style(s.Width(s.Fill), s.Height(20), s.MinHeight(20), s.MaxHeight(20), s.Position(s.Absolute), s.Bottom(0), s.Background(s.RGB(110, 152, 233))).Hidden(w.memo_statusBarHide)
+		ui.Box().Style(StatusBarStyle, s.Background(s.RGB(110, 152, 233))).Hidden(w.memo_statusBarHide)
 	})
 }
 
+func (w *Workbench) activeBarView(abc ActiveBarDirection) ui.Element {
+	return ui.Box().Hidden(w.activeBarHideFunc(abc)).Style(s.Width(VerticalActiveBarWidth), s.Height(s.Fill), s.Background(s.RGB(196, 148, 255)))
+}
 func (w *Workbench) activeBarHideFunc(abd ActiveBarDirection) func() bool {
 	return func() bool {
-		return w.memo_activeBarDirection.Get() != abd
+		return w.memo_activeBarDirection.Get() != abd || w.memo_activeBarHide.Get()
 	}
+}
+func (w *Workbench) leftPanelView() ui.Element {
+	return ui.Box()
+}
+
+func (w *Workbench) rightPanelView() ui.Element {
+	return ui.Box()
+}
+
+func (w *Workbench) bottomPanelView() ui.Element {
+	return ui.Box()
 }
 
 func NewWindow(a *app.App) *mygo.Window {
-	workbench := &Workbench{
-		sig_activeBarDirection: ui.NewSignal(ABD_Default),
-
-		sig_toolBarHide:   ui.NewSignal(false),
-		sig_statusBarHide: ui.NewSignal(false),
-
-		sig_leftPanelHide:   ui.NewSignal(false),
-		sig_rightPanelHide:  ui.NewSignal(true),
-		sig_bottomPanelHide: ui.NewSignal(true),
-
-		sig_leftSplit:  ui.NewSignal[float32](220),
-		sig_rightSplit: ui.NewSignal[float32](220),
-		sig_midSplit:   ui.NewSignal[float32](220),
-	}
-	workbench.memo_activeBarDirection = ui.NewMemo(func() ActiveBarDirection { return workbench.sig_activeBarDirection.Get() })
-
-	workbench.memo_toolBarHide = ui.NewMemo(func() bool { return workbench.sig_toolBarHide.Get() })
-	workbench.memo_statusBarHide = ui.NewMemo(func() bool { return workbench.sig_statusBarHide.Get() })
-
-	workbench.memo_leftPanelHide = ui.NewMemo(func() bool { return workbench.sig_leftPanelHide.Get() })
-	workbench.memo_rightPanelHide = ui.NewMemo(func() bool { return workbench.sig_rightPanelHide.Get() })
-	workbench.memo_bottomPanelHide = ui.NewMemo(func() bool { return workbench.sig_bottomPanelHide.Get() })
-
-	workbench.memo_leftSplit = ui.NewMemo(func() float32 { return workbench.sig_leftSplit.Get() })
-	workbench.memo_rightSplit = ui.NewMemo(func() float32 { return workbench.sig_rightSplit.Get() })
-	workbench.memo_midSplit = ui.NewMemo(func() float32 { return workbench.sig_midSplit.Get() })
-	workbench.memo_midSplit = ui.NewMemo(func() float32 { return workbench.sig_midSplit.Get() })
+	workbench := newWorkBench()
 
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "go-code",
