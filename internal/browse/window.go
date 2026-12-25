@@ -12,6 +12,8 @@ import (
 type Workbench struct {
 	w *mygo.Window
 
+	app *app.App
+
 	sig_activeBarDirection *ui.Signal[ActiveBarDirection]
 	sig_activeBarHide      *ui.Signal[bool]
 	memo_activeBarHide     *ui.Memo[bool]
@@ -36,6 +38,8 @@ type Workbench struct {
 	memo_rightSplit *ui.Memo[float32]
 	sig_midSplit    *ui.Signal[float32]
 	memo_midSplit   *ui.Memo[float32]
+
+	projects []*PathNode
 }
 
 type ActiveBarDirection = string
@@ -66,8 +70,15 @@ var (
 		s.BorderColor(s.RGB(86, 88, 88)))
 )
 
-func newWorkBench() *Workbench {
+type PathNode struct {
+	Path string
+	Name string
+	Kids []*PathNode
+}
+
+func newWorkBench(a *app.App) *Workbench {
 	workbench := &Workbench{
+		app:                    a,
 		sig_activeBarDirection: ui.NewSignal(ABD_Default),
 		sig_activeBarHide:      ui.NewSignal(false),
 
@@ -81,6 +92,12 @@ func newWorkBench() *Workbench {
 		sig_leftSplit:  ui.NewSignal[float32](220),
 		sig_rightSplit: ui.NewSignal[float32](220),
 		sig_midSplit:   ui.NewSignal[float32](220),
+		projects: []*PathNode{
+			{Path: "/src", Name: "src", Kids: []*PathNode{
+				{Path: "/src/main.go", Name: "main.go"},
+			}},
+			{Path: "main.go", Name: "main.go"},
+		},
 	}
 	workbench.memo_activeBarDirection = ui.NewMemo(func() ActiveBarDirection { return workbench.sig_activeBarDirection.Get() })
 	workbench.memo_activeBarHide = ui.NewMemo(func() bool { return workbench.sig_activeBarHide.Get() })
@@ -176,8 +193,15 @@ func (w *Workbench) activeBarHideFunc(abd ActiveBarDirection) func() bool {
 	}
 }
 func (w *Workbench) leftPanelView() {
-	ui.Box().Children(func() {
 
+	ui.Box().Children(func() {
+		ui.Tree(w.projects,
+			func(n *PathNode) string { return n.Path },
+			func(n *PathNode) []*PathNode { return n.Kids },
+			func(n *PathNode, r ui.TreeRow) {
+				ui.Text(n.Name).Style(s.NoWrap(true))
+			},
+		)
 	}).Style(s.Grow(1))
 }
 
@@ -232,8 +256,49 @@ func (w *Workbench) centerPanelView() {
 	})
 }
 
+func (w *Workbench) createMenu() *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu},
+		{Label: "文件", Submenu: []*mygo.MenuItem{
+			{ID: "New", Label: "new"},
+			mygo.Separator(),
+			{
+				ID: "Open File", Label: "Open File...",
+			}, {
+				ID:          "Open Folder",
+				Label:       "Open Folder...",
+				Accelerator: "cmd+o",
+				Click: func(item *mygo.MenuItem, win *mygo.Window) {
+					// Pick files.
+					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+						Parent:    win,
+						Title:     "Import",
+						Directory: true,
+						Multiple:  true,
+					}) // nil when canceled
+
+					println(paths[0], err)
+				},
+			},
+			mygo.Separator(),
+			{Role: mygo.RoleClose},
+		}},
+		{Role: mygo.RoleEditMenu},
+		{Label: "View", Submenu: []*mygo.MenuItem{
+			{ID: "sidebar", Label: "Show Sidebar", Type: mygo.MenuItemCheckbox, Checked: true, Click: func(item *mygo.MenuItem, win *mygo.Window) {}},
+			mygo.Separator(),
+			{Label: "List", Type: mygo.MenuItemRadio, Checked: true},
+			{Label: "Grid", Type: mygo.MenuItemRadio},
+			mygo.Separator(),
+			{Role: mygo.RoleToggleDevTools},
+			{Role: mygo.RoleToggleFullScreen},
+		}},
+		{Role: mygo.RoleWindowMenu},
+	})
+}
+
 func NewWindow(a *app.App) *mygo.Window {
-	workbench := newWorkBench()
+	workbench := newWorkBench(a)
 
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "go-code",
@@ -250,5 +315,8 @@ func NewWindow(a *app.App) *mygo.Window {
 	w.OnFocus(func() {
 		a.CurrentWindow = w
 	})
+
+	mygo.App.SetMenu(workbench.createMenu())
+
 	return w
 }

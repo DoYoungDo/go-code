@@ -1,11 +1,23 @@
 package app
 
-import "github.com/egoist/mygo"
+import (
+	"log"
+
+	"github.com/egoist/mygo"
+	"github.com/panjf2000/ants/v2"
+)
 
 type App struct {
-	CurrentWindow *mygo.Window
+	CurrentWindow  *mygo.Window
+	ConcurrentPool *ants.Pool
 }
 
 func New() *App {
-	return &App{}
+	pool, err := ants.NewPool(100)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return &App{
+		ConcurrentPool: pool,
+	}
 }
