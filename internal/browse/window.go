@@ -1,6 +1,8 @@
 package browse
 
 import (
+	"fmt"
+
 	"github.com/DoYoungDo/go-code/internal/app"
 	"github.com/DoYoungDo/go-code/internal/icons"
 	"github.com/DoYoungDo/go-code/internal/theme"
@@ -192,17 +194,117 @@ func (w *Workbench) activeBarHideFunc(abd ActiveBarDirection) func() bool {
 		return w.memo_activeBarDirection.Get() != abd || w.memo_activeBarHide.Get()
 	}
 }
-func (w *Workbench) leftPanelView() {
 
-	ui.Box().Children(func() {
-		ui.Tree(w.projects,
-			func(n *PathNode) string { return n.Path },
-			func(n *PathNode) []*PathNode { return n.Kids },
-			func(n *PathNode, r ui.TreeRow) {
-				ui.Text(n.Name).Style(s.NoWrap(true))
+type Node struct {
+	ID       int
+	Name     string
+	Children []*Node
+}
+
+type TreeData struct {
+	Nodes []*Node
+}
+
+var (
+	roots    = ui.NewSignalFunc(TreeData{}, nil)
+	selected = ui.NewSignal(0)
+	expanded = ui.NewSet(1)
+	nextID   = 2
+)
+
+func init() {
+	const count = 5000
+
+	children := make([]*Node, 0, count)
+	for i := 1; i <= count; i++ {
+		children = append(children, &Node{
+			ID:   i + 1,
+			Name: fmt.Sprintf("节点 %d", i),
+		})
+	}
+
+	roots.Set(TreeData{
+		Nodes: []*Node{{
+			ID:       1,
+			Name:     "根",
+			Children: children,
+		}},
+	})
+}
+
+func find(nodes []*Node, id int) *Node {
+	for _, n := range nodes {
+		if n.ID == id {
+			return n
+		}
+		if c := find(n.Children, id); c != nil {
+			return c
+		}
+	}
+	return nil
+}
+
+func add() {
+	data := roots.Get()
+	nodes := append([]*Node(nil), data.Nodes...)
+
+	p := find(nodes, selected.Peek())
+	if p == nil {
+		p = nodes[0]
+	}
+
+	children := append([]*Node(nil), p.Children...)
+	children = append(children, &Node{
+		ID:   nextID,
+		Name: fmt.Sprintf("节点 %d", nextID),
+	})
+	nextID++
+	p.Children = children
+
+	roots.Set(TreeData{Nodes: nodes})
+	expanded.Add(p.ID)
+}
+
+func remove(nodes []*Node, id int) []*Node {
+	out := make([]*Node, 0, len(nodes))
+
+	for _, n := range nodes {
+		if n.ID == id {
+			continue
+		}
+
+		n.Children = remove(n.Children, id)
+		out = append(out, n)
+	}
+
+	return out
+}
+
+func del() {
+	id := selected.Peek()
+	if id == 0 {
+		return
+	}
+
+	data := roots.Get()
+	roots.Set(TreeData{Nodes: remove(data.Nodes, id)})
+	selected.Set(0)
+}
+
+func (w *Workbench) leftPanelView() {
+	ui.ScrollView().Style(
+		s.Width(s.Fill),
+		s.Height(s.Fill),
+	).Children(func() {
+		ui.Tree(
+			func() []*Node { return roots.Get().Nodes },
+			func(n *Node) int { return n.ID },
+			func(n *Node) []*Node { return n.Children },
+			func(n *Node, _ ui.TreeRow) {
+				ui.Text(n.Name)
 			},
-		)
-	}).Style(s.Grow(1))
+		).Expanded(expanded).Select(selected).RowHeight(28)
+	})
 }
 
 func (w *Workbench) rightPanelView() {
@@ -244,7 +346,6 @@ func (w *Workbench) centerPanelView() {
 		w.sig_activeBarDirection.Set(ABD_Right_Bottom)
 	})
 	ui.Spacer()
-
 	ui.Button("left panle visibble").OnClick(func() {
 		w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
 	})
@@ -254,6 +355,8 @@ func (w *Workbench) centerPanelView() {
 	ui.Button("bottom panle visibble").OnClick(func() {
 		w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
 	})
+	ui.Spacer()
+
 }
 
 func (w *Workbench) createMenu() *mygo.Menu {
