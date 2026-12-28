@@ -1,17 +1,17 @@
 package browse
 
 import (
-	"fmt"
+	"log"
 
 	"github.com/DoYoungDo/go-code/internal/app"
 	"github.com/DoYoungDo/go-code/internal/icons"
-	"github.com/DoYoungDo/go-code/internal/theme"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-type Workbench struct {
+type WorkbenchWindow struct {
 	w *mygo.Window
 
 	app *app.App
@@ -40,8 +40,6 @@ type Workbench struct {
 	memo_rightSplit *ui.Memo[float32]
 	sig_midSplit    *ui.Signal[float32]
 	memo_midSplit   *ui.Memo[float32]
-
-	projects []*PathNode
 }
 
 type ActiveBarDirection = string
@@ -63,23 +61,20 @@ const (
 )
 
 var (
-	WindowStyle  = s.Of(s.Width(s.Fill), s.Height(s.Fill) /* , s.Background(s.RGB(158, 233, 53)) */)
-	ToolBarStyle = s.Of(s.Width(s.Fill), s.Height(ToolBarHeight), s.MinHeight(ToolBarHeight), s.MaxHeight(ToolBarHeight),
-		s.BorderWidth(0, 0, 1, 0),
-		s.BorderColor(s.RGB(86, 88, 88)))
-	StatusBarStyle = s.Of(s.Width(s.Fill), s.Height(StatusBarHeight), s.MinHeight(StatusBarHeight), s.MaxHeight(StatusBarHeight), s.Position(s.Absolute), s.Bottom(0),
-		s.BorderWidth(1, 0, 0, 0),
-		s.BorderColor(s.RGB(86, 88, 88)))
+	CommonStyle  = s.Of(s.Width(s.Fill), s.Height(s.Fill) /* , s.Background(s.RGB(158, 233, 53)) */)
+	ToolBarStyle = s.Of(s.Width(s.Fill), s.Height(ToolBarHeight),
+		s.MinHeight(ToolBarHeight), s.MaxHeight(ToolBarHeight),
+		s.Background(s.RGB(186, 208, 161)),
+	)
+
+	StatusBarStyle = s.Of(s.Width(s.Fill), s.Height(StatusBarHeight),
+		s.MinHeight(StatusBarHeight), s.MaxHeight(StatusBarHeight),
+		s.Background(s.RGB(186, 208, 161)),
+	)
 )
 
-type PathNode struct {
-	Path string
-	Name string
-	Kids []*PathNode
-}
-
-func newWorkBench(a *app.App) *Workbench {
-	workbench := &Workbench{
+func newWorkBench(a *app.App) *WorkbenchWindow {
+	workbench := &WorkbenchWindow{
 		app:                    a,
 		sig_activeBarDirection: ui.NewSignal(ABD_Default),
 		sig_activeBarHide:      ui.NewSignal(false),
@@ -94,12 +89,6 @@ func newWorkBench(a *app.App) *Workbench {
 		sig_leftSplit:  ui.NewSignal[float32](220),
 		sig_rightSplit: ui.NewSignal[float32](220),
 		sig_midSplit:   ui.NewSignal[float32](220),
-		projects: []*PathNode{
-			{Path: "/src", Name: "src", Kids: []*PathNode{
-				{Path: "/src/main.go", Name: "main.go"},
-			}},
-			{Path: "main.go", Name: "main.go"},
-		},
 	}
 	workbench.memo_activeBarDirection = ui.NewMemo(func() ActiveBarDirection { return workbench.sig_activeBarDirection.Get() })
 	workbench.memo_activeBarHide = ui.NewMemo(func() bool { return workbench.sig_activeBarHide.Get() })
@@ -119,17 +108,15 @@ func newWorkBench(a *app.App) *Workbench {
 	return workbench
 }
 
-func (w *Workbench) View() {
-	space := theme.Space0
-
-	ui.Column().Style(WindowStyle).Children(func() {
+func (w *WorkbenchWindow) View() {
+	ui.Column().Style(CommonStyle).Children(func() {
 		// tool bar
 		ui.Box().Style(ToolBarStyle).Hidden(w.memo_toolBarHide)
-		ui.Row().Children(func() {
-			// left active bar
-			w.activeBarView(ABD_Default)
+		ui.Box().Style(s.Grow(1)).Children(func() {
+			ui.Row().Children(func() {
+				// left active bar
+				w.activeBarView(ABD_Default)
 
-			ui.Box().Children(func() {
 				ui.Split(w.sig_leftSplit, func() {
 					w.leftPanelView()
 				}, func() {
@@ -138,47 +125,24 @@ func (w *Workbench) View() {
 							w.centerPanelView()
 						}, func() {
 							w.bottomPanelView()
-						}).Second().Collapsed(w.memo_bottomPanelHide).Style(s.Width(s.Fill), s.Height(s.Fill))
+						}).Second().Collapsed(w.memo_bottomPanelHide).Style(CommonStyle)
 					}, func() {
 						w.rightPanelView()
-					}).Second().Collapsed(w.memo_rightPanelHide).Style(s.Width(s.Fill), s.Height(s.Fill))
-				}).Collapsed(w.memo_leftPanelHide).Style(s.Width(s.Fill), s.Height(s.Fill), s.Opacity(0.4))
-			}).Style(s.Position(s.Absolute), s.Left(func() float32 {
-				if w.memo_activeBarDirection.Get() == ABD_Default && !w.memo_activeBarHide.Get() {
-					return VerticalActiveBarWidth + float32(space)
-				}
-				return 0
-			}), s.Right(func() float32 {
-				if w.memo_activeBarDirection.Get() == ABD_Right && !w.memo_activeBarHide.Get() {
-					return VerticalActiveBarWidth + float32(space)
-				}
-				return 0
-			}), s.Top(0), s.Bottom(0))
+					}).Second().Collapsed(w.memo_rightPanelHide).Style(CommonStyle)
+				}).Collapsed(w.memo_leftPanelHide).Style(CommonStyle)
+			}).Style(CommonStyle)
+		})
 
-			// right active bar
-			w.activeBarView(ABD_Right).Style(s.Position(s.Absolute), s.Right(0))
-		}).Style(s.Position(s.Absolute), s.Top(func() float32 {
-			if w.memo_toolBarHide.Get() {
-				return 0
-			}
-			return ToolBarHeight + float32(space)
-		}), s.Bottom(func() float32 {
-			if w.memo_statusBarHide.Get() {
-				return 0
-			}
-			return StatusBarHeight + float32(space)
-		}), s.Left(0), s.Right(0), s.Margin(0), s.Padding(0))
 		// status bar
 		ui.Box().Style(StatusBarStyle).Hidden(w.memo_statusBarHide)
 	})
 }
 
-func (w *Workbench) activeBarView(abc ActiveBarDirection) ui.Element {
+func (w *WorkbenchWindow) activeBarView(abc ActiveBarDirection) ui.Element {
 	return ui.Box().Hidden(w.activeBarHideFunc(abc)).Style(
+		s.Background(s.RGB(86, 88, 88)),
 		s.Width(VerticalActiveBarWidth),
 		s.Height(s.Fill),
-		s.BorderWidth(0, 1, 0, 0),
-		s.BorderColor(s.RGB(86, 88, 88)),
 	).Children(func() {
 		ui.Button("").Children(func() {
 			ui.Icon(icons.Folders).Style(s.Width(20), s.Height(20))
@@ -189,133 +153,43 @@ func (w *Workbench) activeBarView(abc ActiveBarDirection) ui.Element {
 		}).Tooltip("Setting").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
 	})
 }
-func (w *Workbench) activeBarHideFunc(abd ActiveBarDirection) func() bool {
+func (w *WorkbenchWindow) activeBarHideFunc(abd ActiveBarDirection) func() bool {
 	return func() bool {
 		return w.memo_activeBarDirection.Get() != abd || w.memo_activeBarHide.Get()
 	}
 }
 
-type Node struct {
-	ID       int
-	Name     string
-	Children []*Node
-}
-
-type TreeData struct {
-	Nodes []*Node
-}
-
-var (
-	roots    = ui.NewSignalFunc(TreeData{}, nil)
-	selected = ui.NewSignal(0)
-	expanded = ui.NewSet(1)
-	nextID   = 2
-)
-
-func init() {
-	const count = 5000
-
-	children := make([]*Node, 0, count)
-	for i := 1; i <= count; i++ {
-		children = append(children, &Node{
-			ID:   i + 1,
-			Name: fmt.Sprintf("节点 %d", i),
-		})
-	}
-
-	roots.Set(TreeData{
-		Nodes: []*Node{{
-			ID:       1,
-			Name:     "根",
-			Children: children,
-		}},
-	})
-}
-
-func find(nodes []*Node, id int) *Node {
-	for _, n := range nodes {
-		if n.ID == id {
-			return n
-		}
-		if c := find(n.Children, id); c != nil {
-			return c
-		}
-	}
-	return nil
-}
-
-func add() {
-	data := roots.Get()
-	nodes := append([]*Node(nil), data.Nodes...)
-
-	p := find(nodes, selected.Peek())
-	if p == nil {
-		p = nodes[0]
-	}
-
-	children := append([]*Node(nil), p.Children...)
-	children = append(children, &Node{
-		ID:   nextID,
-		Name: fmt.Sprintf("节点 %d", nextID),
-	})
-	nextID++
-	p.Children = children
-
-	roots.Set(TreeData{Nodes: nodes})
-	expanded.Add(p.ID)
-}
-
-func remove(nodes []*Node, id int) []*Node {
-	out := make([]*Node, 0, len(nodes))
-
-	for _, n := range nodes {
-		if n.ID == id {
-			continue
-		}
-
-		n.Children = remove(n.Children, id)
-		out = append(out, n)
-	}
-
-	return out
-}
-
-func del() {
-	id := selected.Peek()
-	if id == 0 {
-		return
-	}
-
-	data := roots.Get()
-	roots.Set(TreeData{Nodes: remove(data.Nodes, id)})
-	selected.Set(0)
-}
-
-func (w *Workbench) leftPanelView() {
+func (w *WorkbenchWindow) leftPanelView() {
 	ui.ScrollView().Style(
 		s.Width(s.Fill),
 		s.Height(s.Fill),
 	).Children(func() {
-		ui.Tree(
-			func() []*Node { return roots.Get().Nodes },
-			func(n *Node) int { return n.ID },
-			func(n *Node) []*Node { return n.Children },
-			func(n *Node, _ ui.TreeRow) {
-				ui.Text(n.Name)
-			},
-		).Expanded(expanded).Select(selected).RowHeight(28)
+		// ui.Tree(
+		// 	func() []*Node { return roots.Get().Nodes },
+		// 	func(n *Node) int { return n.ID },
+		// 	func(n *Node) []*Node { return n.Children },
+		// 	func(n *Node, _ ui.TreeRow) {
+		// 		ui.Text(n.Name)
+		// 	},
+		// ).Expanded(expanded).Select(selected).RowHeight(28)
 	})
 }
 
-func (w *Workbench) rightPanelView() {
+func (w *WorkbenchWindow) rightPanelView() {
 	ui.Box()
 }
 
-func (w *Workbench) bottomPanelView() {
-	ui.Box()
+func (w *WorkbenchWindow) bottomPanelView() {
+	// ui.Box()
+	term, err := terminal.New(terminal.Options{})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)).Focus()
 }
 
-func (w *Workbench) centerPanelView() {
+func (w *WorkbenchWindow) centerPanelView() {
 	ui.Text("mid panle")
 	ui.Button("tool bar visible").OnClick(func() {
 		w.sig_toolBarHide.Update(func(b bool) bool { return !b })
@@ -359,7 +233,7 @@ func (w *Workbench) centerPanelView() {
 
 }
 
-func (w *Workbench) createMenu() *mygo.Menu {
+func (w *WorkbenchWindow) createMenu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
 		{Label: "文件", Submenu: []*mygo.MenuItem{
