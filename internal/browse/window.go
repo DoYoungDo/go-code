@@ -56,7 +56,7 @@ const (
 const (
 	ToolBarHeight             = 30
 	StatusBarHeight           = 20
-	VerticalActiveBarWidth    = 45
+	VerticalActiveBarWidth    = 46
 	HorizontalActiveBarHeight = 30
 )
 
@@ -144,13 +144,39 @@ func (w *WorkbenchWindow) activeBarView(abc ActiveBarDirection) ui.Element {
 		s.Width(VerticalActiveBarWidth),
 		s.Height(s.Fill),
 	).Children(func() {
-		ui.Button("").Children(func() {
-			ui.Icon(icons.Folders).Style(s.Width(20), s.Height(20))
-		}).Tooltip("folders").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+		selected := ui.NewSignal("Folders")
+		ui.Button("").Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
+			Children(func() {
+				ui.Icon(icons.Folders).Style(s.Width(23), s.Height(23))
+			}).
+			Tooltip("Folders").
+			Label("Folders").
+			Selected(func() bool {
+				return selected.Get() == "Folders"
+			}).
+			OnClick(func() {
+				selected.Set("Folders")
+			})
+		ui.Button("").Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
+			Children(func() {
+				ui.Icon(icons.Search).Style(s.Width(23), s.Height(23))
+			}).
+			Tooltip("Search").
+			Label("Search").
+			Selected(func() bool {
+				return selected.Get() == "Search"
+			}).
+			Selected(func() bool {
+				return selected.Get() == "Search"
+			}).
+			OnClick(func() {
+				selected.Set("Search")
+			})
 		ui.Spacer()
-		ui.Button("").Children(func() {
-			ui.Icon(icons.Setting).Style(s.Width(20), s.Height(20))
-		}).Tooltip("Setting").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+		ui.Button("").Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
+			Children(func() {
+				ui.Icon(icons.Setting).Style(s.Width(23), s.Height(23))
+			}).Tooltip("Setting").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
 	})
 }
 func (w *WorkbenchWindow) activeBarHideFunc(abd ActiveBarDirection) func() bool {

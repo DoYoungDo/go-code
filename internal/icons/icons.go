@@ -21,4 +21,5 @@ func load(name string) *ui.SVG {
 var (
 	Folders = load("folders")
 	Setting = load("setting")
+	Search  = load("search")
 )
