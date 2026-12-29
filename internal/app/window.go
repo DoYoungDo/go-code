@@ -1,4 +1,4 @@
-package browse
+package app
 
 import (
 	"log"
@@ -40,6 +40,8 @@ type WorkbenchWindow struct {
 	memo_rightSplit *ui.Memo[float32]
 	sig_midSplit    *ui.Signal[float32]
 	memo_midSplit   *ui.Memo[float32]
+
+	leftPanelRouter *ui.Router
 }
 
 type ActiveBarDirection = string
@@ -64,7 +66,7 @@ var (
 	CommonStyle  = s.Of(s.Width(s.Fill), s.Height(s.Fill) /* , s.Background(s.RGB(158, 233, 53)) */)
 	ToolBarStyle = s.Of(s.Width(s.Fill), s.Height(ToolBarHeight),
 		s.MinHeight(ToolBarHeight), s.MaxHeight(ToolBarHeight),
-		s.Background(s.RGB(186, 208, 161)),
+		// s.Background(s.RGB(186, 208, 161)),
 	)
 
 	StatusBarStyle = s.Of(s.Width(s.Fill), s.Height(StatusBarHeight),
@@ -89,6 +91,8 @@ func newWorkBench(a *app.App) *WorkbenchWindow {
 		sig_leftSplit:  ui.NewSignal[float32](220),
 		sig_rightSplit: ui.NewSignal[float32](220),
 		sig_midSplit:   ui.NewSignal[float32](220),
+
+		leftPanelRouter: ui.NewRouter(""),
 	}
 	workbench.memo_activeBarDirection = ui.NewMemo(func() ActiveBarDirection { return workbench.sig_activeBarDirection.Get() })
 	workbench.memo_activeBarHide = ui.NewMemo(func() bool { return workbench.sig_activeBarHide.Get() })
@@ -111,7 +115,8 @@ func newWorkBench(a *app.App) *WorkbenchWindow {
 func (w *WorkbenchWindow) View() {
 	ui.Column().Style(CommonStyle).Children(func() {
 		// tool bar
-		ui.Box().Style(ToolBarStyle).Hidden(w.memo_toolBarHide)
+		// ui.Box().Style(ToolBarStyle).Hidden(w.memo_toolBarHide)
+		w.toolBarView()
 		ui.Box().Style(s.Grow(1)).Children(func() {
 			ui.Row().Children(func() {
 				// left active bar
@@ -138,40 +143,66 @@ func (w *WorkbenchWindow) View() {
 	})
 }
 
-func (w *WorkbenchWindow) activeBarView(abc ActiveBarDirection) ui.Element {
-	return ui.Box().Hidden(w.activeBarHideFunc(abc)).Style(
+func (w *WorkbenchWindow) toolBarView() {
+	bold := ui.NewSignal(false)
+	italic := ui.NewSignal(false)
+	toggled := s.Checked(s.Background(s.Palette.Accent.Alpha(0.18)))
+
+	ui.Toolbar(func() {
+		ui.BackButton(w.leftPanelRouter)
+		ui.ForwardButton(w.leftPanelRouter)
+		ui.Button("Bold").Style(toggled).Checked(bold).OnClick(func() { bold.Set(!bold.Peek()) })
+		ui.Button("Italic").Style(toggled).Checked(italic).OnClick(func() { italic.Set(!italic.Peek()) })
+		ui.Spacer()
+
+		ui.Button("Share")
+	}).Label("Format").
+		Style(ToolBarStyle).Hidden(w.memo_toolBarHide)
+}
+
+type panelPagePath = string
+type activeBarItem struct {
+	path    panelPagePath
+	icon    *ui.SVG
+	toolTip string
+}
+
+func (w *WorkbenchWindow) activeBarView(abd ActiveBarDirection) ui.Element {
+	items := []activeBarItem{
+		{
+			path:    "panelPath-folders",
+			icon:    icons.Folders,
+			toolTip: "Folders",
+		}, {
+			path:    "panelPath-search",
+			icon:    icons.Search,
+			toolTip: "Search",
+		},
+	}
+	selected := ui.NewSignal(items[0].path)
+
+	return ui.Box().Hidden(func() bool {
+		return w.memo_activeBarDirection.Get() != abd || w.memo_activeBarHide.Get()
+	}).Style(
 		s.Background(s.RGB(86, 88, 88)),
 		s.Width(VerticalActiveBarWidth),
 		s.Height(s.Fill),
 	).Children(func() {
-		selected := ui.NewSignal("Folders")
-		ui.Button("").Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
-			Children(func() {
-				ui.Icon(icons.Folders).Style(s.Width(23), s.Height(23))
-			}).
-			Tooltip("Folders").
-			Label("Folders").
-			Selected(func() bool {
-				return selected.Get() == "Folders"
-			}).
-			OnClick(func() {
-				selected.Set("Folders")
-			})
-		ui.Button("").Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
-			Children(func() {
-				ui.Icon(icons.Search).Style(s.Width(23), s.Height(23))
-			}).
-			Tooltip("Search").
-			Label("Search").
-			Selected(func() bool {
-				return selected.Get() == "Search"
-			}).
-			Selected(func() bool {
-				return selected.Get() == "Search"
-			}).
-			OnClick(func() {
-				selected.Set("Search")
-			})
+		for _, item := range items {
+			ui.Button("").
+				Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
+				Children(func() {
+					ui.Icon(item.icon).Style(s.Width(23), s.Height(23))
+				}).
+				Tooltip(item.toolTip).
+				Selected(func() bool {
+					return selected.Get() == item.path
+				}).
+				OnClick(func() {
+					selected.Set(item.path)
+					w.leftPanelRouter.Replace(item.path)
+				})
+		}
 		ui.Spacer()
 		ui.Button("").Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
 			Children(func() {
@@ -179,84 +210,130 @@ func (w *WorkbenchWindow) activeBarView(abc ActiveBarDirection) ui.Element {
 			}).Tooltip("Setting").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
 	})
 }
-func (w *WorkbenchWindow) activeBarHideFunc(abd ActiveBarDirection) func() bool {
-	return func() bool {
-		return w.memo_activeBarDirection.Get() != abd || w.memo_activeBarHide.Get()
-	}
-}
 
 func (w *WorkbenchWindow) leftPanelView() {
-	ui.ScrollView().Style(
-		s.Width(s.Fill),
-		s.Height(s.Fill),
-	).Children(func() {
-		// ui.Tree(
-		// 	func() []*Node { return roots.Get().Nodes },
-		// 	func(n *Node) int { return n.ID },
-		// 	func(n *Node) []*Node { return n.Children },
-		// 	func(n *Node, _ ui.TreeRow) {
-		// 		ui.Text(n.Name)
-		// 	},
-		// ).Expanded(expanded).Select(selected).RowHeight(28)
+	ui.ScrollView().Style(CommonStyle).Children(func() {
+		w.leftPanelRouter.Transition = ui.PageNone
+		w.leftPanelRouter.View(func(r *ui.Route) {
+			switch {
+			case r.Match("panelPath-search"):
+				ui.Button("panelPath-search")
+			case r.Match("panelPath-folders"):
+				fallthrough
+			default:
+				ui.Button("panelPath-folders")
+			}
+		})
 	})
 }
 
 func (w *WorkbenchWindow) rightPanelView() {
-	ui.Box()
 }
 
 func (w *WorkbenchWindow) bottomPanelView() {
-	// ui.Box()
-	term, err := terminal.New(terminal.Options{})
-	if err != nil {
-		log.Fatal(err)
-	}
+	tab := ui.NewSignal(0)
 
-	terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)).Focus()
+	// tabs := ui.Tabs(tab, "General", "Output")
+	tabs := ui.TabsBase(tab)
+	tabs.OnClose(func(i int) {
+		// println("close")
+	})
+	tabs.List.Style(s.Direction(s.Horizontal), s.Gap(4)).
+		Children(func() {
+			// ui.For(app.files, File.Path, func(f File) {
+			tabs.Tab().Label("Terminal").
+				Style().
+				Children(func() {
+					ui.Text("Terminal    ")
+					tabs.CloseButton().
+						Style(s.Padding(10)).
+						Children(func() { ui.Text("×") })
+				})
+			// })
+		})
+
+	ui.TabPanels(tab, func() {
+		// ui.Box()
+		term, err := terminal.New(terminal.Options{})
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)).Focus()
+	})
 }
 
 func (w *WorkbenchWindow) centerPanelView() {
-	ui.Text("mid panle")
-	ui.Button("tool bar visible").OnClick(func() {
-		w.sig_toolBarHide.Update(func(b bool) bool { return !b })
-	})
-	ui.Button("status bar visible").OnClick(func() {
-		w.sig_statusBarHide.Update(func(b bool) bool { return !b })
-	})
-	ui.Spacer()
-	ui.Button("active bar visible").OnClick(func() {
-		w.sig_activeBarHide.Update(func(b bool) bool { return !b })
-	})
-	ui.Button("active bar left").OnClick(func() {
-		w.sig_activeBarDirection.Set(ABD_Default)
-	})
-	ui.Button("active bar left top").OnClick(func() {
-		w.sig_activeBarDirection.Set(ABD_Default_Top)
-	})
-	ui.Button("active bar let bottom").OnClick(func() {
-		w.sig_activeBarDirection.Set(ABD_Default_Bottom)
-	})
-	ui.Button("active bar right").OnClick(func() {
-		w.sig_activeBarDirection.Set(ABD_Right)
-	})
-	ui.Button("active bar right top").OnClick(func() {
-		w.sig_activeBarDirection.Set(ABD_Right_Top)
-	})
-	ui.Button("active bar right bottom").OnClick(func() {
-		w.sig_activeBarDirection.Set(ABD_Right_Bottom)
-	})
-	ui.Spacer()
-	ui.Button("left panle visibble").OnClick(func() {
-		w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
-	})
-	ui.Button("right panle visibble").OnClick(func() {
-		w.sig_rightPanelHide.Update(func(b bool) bool { return !b })
-	})
-	ui.Button("bottom panle visibble").OnClick(func() {
-		w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
-	})
-	ui.Spacer()
+	tab := ui.NewSignal(0)
 
+	// tabs := ui.Tabs(tab, "General", "Output")
+	tabs := ui.TabsBase(tab)
+	tabs.OnClose(func(i int) {
+		// println("close")
+	})
+	tabs.List.Style(s.Direction(s.Horizontal), s.Gap(4)).
+		Children(func() {
+			// ui.For(app.files, File.Path, func(f File) {
+			tabs.Tab().Label("control").
+				Style(s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.RGB(51, 130, 175))).
+				Children(func() {
+					ui.Text("control")
+					tabs.CloseButton().
+						Style(s.Padding(10)).
+						Children(func() { ui.Text("×") })
+				})
+			tabs.Tab().Label("control2").
+				Style().
+				Children(func() {
+					ui.Text("control2")
+					tabs.CloseButton().
+						Style(s.Padding(10)).
+						Children(func() { ui.Text("×") })
+				})
+			// })
+		})
+	ui.TabPanels(tab, func() {
+		ui.Text("mid panle")
+		ui.Button("tool bar visible").OnClick(func() {
+			w.sig_toolBarHide.Update(func(b bool) bool { return !b })
+		})
+		ui.Button("status bar visible").OnClick(func() {
+			w.sig_statusBarHide.Update(func(b bool) bool { return !b })
+		})
+		ui.Spacer()
+		ui.Button("active bar visible").OnClick(func() {
+			w.sig_activeBarHide.Update(func(b bool) bool { return !b })
+		})
+		ui.Button("active bar left").OnClick(func() {
+			w.sig_activeBarDirection.Set(ABD_Default)
+		})
+		ui.Button("active bar left top").OnClick(func() {
+			w.sig_activeBarDirection.Set(ABD_Default_Top)
+		})
+		ui.Button("active bar let bottom").OnClick(func() {
+			w.sig_activeBarDirection.Set(ABD_Default_Bottom)
+		})
+		ui.Button("active bar right").OnClick(func() {
+			w.sig_activeBarDirection.Set(ABD_Right)
+		})
+		ui.Button("active bar right top").OnClick(func() {
+			w.sig_activeBarDirection.Set(ABD_Right_Top)
+		})
+		ui.Button("active bar right bottom").OnClick(func() {
+			w.sig_activeBarDirection.Set(ABD_Right_Bottom)
+		})
+		ui.Spacer()
+		ui.Button("left panle visibble").OnClick(func() {
+			w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
+		})
+		ui.Button("right panle visibble").OnClick(func() {
+			w.sig_rightPanelHide.Update(func(b bool) bool { return !b })
+		})
+		ui.Button("bottom panle visibble").OnClick(func() {
+			w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
+		})
+		ui.Spacer()
+	})
 }
 
 func (w *WorkbenchWindow) createMenu() *mygo.Menu {
