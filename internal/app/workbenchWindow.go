@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/DoYoungDo/go-code/internal/icons"
@@ -15,9 +16,11 @@ type WorkbenchWindow struct {
 
 	app *App
 
-	sig_activeBarDirection *ui.Signal[ActiveBarDirection]
-	sig_activeBarHide      *ui.Signal[bool]
-	memo_activeBarHide     *ui.Memo[bool]
+	sig_activeBarDirection  *ui.Signal[ActiveBarDirection]
+	memo_activeBarDirection *ui.Memo[ActiveBarDirection]
+
+	sig_activeBarHide  *ui.Signal[bool]
+	memo_activeBarHide *ui.Memo[bool]
 
 	sig_toolBarHide    *ui.Signal[bool]
 	memo_toolBarHide   *ui.Memo[bool]
@@ -31,8 +34,6 @@ type WorkbenchWindow struct {
 	sig_bottomPanelHide  *ui.Signal[bool]
 	memo_bottomPanelHide *ui.Memo[bool]
 
-	memo_activeBarDirection *ui.Memo[ActiveBarDirection]
-
 	sig_leftSplit   *ui.Signal[float32]
 	memo_leftSplit  *ui.Memo[float32]
 	sig_rightSplit  *ui.Signal[float32]
@@ -42,10 +43,13 @@ type WorkbenchWindow struct {
 
 	leftPanelRouter *ui.Router
 
-	activeBarItems []activeBarItem
+	sig_activeBarItems *ui.Signal[[]activeBarItem]
 
 	sig_activeBarSelect  *ui.Signal[panelPagePath]
 	memo_activeBarSelect *ui.Memo[panelPagePath]
+
+	sig_rootProjectNode *ui.Signal[[]*projectNode]
+	set_rootProjectNode *ui.Set[string]
 }
 
 type ActiveBarDirection = string
@@ -85,7 +89,26 @@ type activeBarItem struct {
 	dirction ActiveBarDirection
 }
 
+type projectNode struct {
+	path string
+	kids []*projectNode
+}
+
 func newWorkBench(a *App) *WorkbenchWindow {
+
+	sig_activeBarDirection := ui.NewSignal(ABD_Default)
+	sig_activeBarHide := ui.NewSignal(false)
+
+	sig_toolBarHide := ui.NewSignal(false)
+	sig_statusBarHide := ui.NewSignal(false)
+
+	sig_leftPanelHide := ui.NewSignal(false)
+	sig_rightPanelHide := ui.NewSignal(true)
+	sig_bottomPanelHide := ui.NewSignal(true)
+
+	sig_leftSplit := ui.NewSignal[float32](220)
+	sig_rightSplit := ui.NewSignal[float32](220)
+	sig_midSplit := ui.NewSignal[float32](220)
 	activeBarItems := []activeBarItem{
 		{
 			path:     "panelPath-folders",
@@ -100,42 +123,58 @@ func newWorkBench(a *App) *WorkbenchWindow {
 			title:    "Search",
 			dirction: ABD_Default,
 		}}
+	leftPanelRouter := ui.NewRouter(activeBarItems[0].path)
+
+	sig_activeBarItems := ui.NewSignalFunc(activeBarItems, nil)
+	sig_activeBarSelect := ui.NewSignal(activeBarItems[0].path)
+
+	sig_rootProjectNode := ui.NewSignalFunc([]*projectNode{
+		{path: "main.go"},
+	}, nil)
+
 	workbench := &WorkbenchWindow{
-		app:                    a,
-		sig_activeBarDirection: ui.NewSignal(ABD_Default),
-		sig_activeBarHide:      ui.NewSignal(false),
+		app:                     a,
+		sig_activeBarDirection:  sig_activeBarDirection,
+		memo_activeBarDirection: ui.NewMemo(func() ActiveBarDirection { return sig_activeBarDirection.Get() }),
 
-		sig_toolBarHide:   ui.NewSignal(false),
-		sig_statusBarHide: ui.NewSignal(false),
+		sig_activeBarHide:  sig_activeBarHide,
+		memo_activeBarHide: ui.NewMemo(func() bool { return sig_activeBarHide.Get() }),
 
-		sig_leftPanelHide:   ui.NewSignal(false),
-		sig_rightPanelHide:  ui.NewSignal(true),
-		sig_bottomPanelHide: ui.NewSignal(true),
+		sig_toolBarHide:  sig_toolBarHide,
+		memo_toolBarHide: ui.NewMemo(func() bool { return sig_toolBarHide.Get() }),
 
-		sig_leftSplit:  ui.NewSignal[float32](220),
-		sig_rightSplit: ui.NewSignal[float32](220),
-		sig_midSplit:   ui.NewSignal[float32](220),
+		sig_statusBarHide:  sig_statusBarHide,
+		memo_statusBarHide: ui.NewMemo(func() bool { return sig_statusBarHide.Get() }),
 
-		leftPanelRouter: ui.NewRouter(""),
+		sig_leftPanelHide:  sig_leftPanelHide,
+		memo_leftPanelHide: ui.NewMemo(func() bool { return sig_leftPanelHide.Get() }),
 
-		activeBarItems:      activeBarItems,
-		sig_activeBarSelect: ui.NewSignal(activeBarItems[0].path),
+		sig_rightPanelHide:  sig_rightPanelHide,
+		memo_rightPanelHide: ui.NewMemo(func() bool { return sig_rightPanelHide.Get() }),
+
+		sig_bottomPanelHide:  sig_bottomPanelHide,
+		memo_bottomPanelHide: ui.NewMemo(func() bool { return sig_bottomPanelHide.Get() }),
+
+		sig_leftSplit:  sig_leftSplit,
+		memo_leftSplit: ui.NewMemo(func() float32 { return sig_leftSplit.Get() }),
+
+		sig_rightSplit:  sig_rightSplit,
+		memo_rightSplit: ui.NewMemo(func() float32 { return sig_rightSplit.Get() }),
+
+		sig_midSplit:  sig_midSplit,
+		memo_midSplit: ui.NewMemo(func() float32 { return sig_midSplit.Get() }),
+
+		leftPanelRouter: leftPanelRouter,
+
+		sig_activeBarItems: sig_activeBarItems,
+
+		sig_activeBarSelect:  sig_activeBarSelect,
+		memo_activeBarSelect: ui.NewMemo(func() panelPagePath { return sig_activeBarSelect.Get() }),
+
+		sig_rootProjectNode: sig_rootProjectNode,
+
+		set_rootProjectNode: ui.NewSet(sig_rootProjectNode.Get()[0].path),
 	}
-	workbench.memo_activeBarDirection = ui.NewMemo(func() ActiveBarDirection { return workbench.sig_activeBarDirection.Get() })
-	workbench.memo_activeBarHide = ui.NewMemo(func() bool { return workbench.sig_activeBarHide.Get() })
-
-	workbench.memo_toolBarHide = ui.NewMemo(func() bool { return workbench.sig_toolBarHide.Get() })
-	workbench.memo_statusBarHide = ui.NewMemo(func() bool { return workbench.sig_statusBarHide.Get() })
-
-	workbench.memo_leftPanelHide = ui.NewMemo(func() bool { return workbench.sig_leftPanelHide.Get() })
-	workbench.memo_rightPanelHide = ui.NewMemo(func() bool { return workbench.sig_rightPanelHide.Get() })
-	workbench.memo_bottomPanelHide = ui.NewMemo(func() bool { return workbench.sig_bottomPanelHide.Get() })
-
-	workbench.memo_leftSplit = ui.NewMemo(func() float32 { return workbench.sig_leftSplit.Get() })
-	workbench.memo_rightSplit = ui.NewMemo(func() float32 { return workbench.sig_rightSplit.Get() })
-	workbench.memo_midSplit = ui.NewMemo(func() float32 { return workbench.sig_midSplit.Get() })
-	workbench.memo_midSplit = ui.NewMemo(func() float32 { return workbench.sig_midSplit.Get() })
-	workbench.memo_activeBarSelect = ui.NewMemo(func() panelPagePath { return workbench.sig_activeBarSelect.Get() })
 
 	return workbench
 }
@@ -196,12 +235,11 @@ func (w *WorkbenchWindow) activeBarView() {
 			s.Width(VerticalActiveBarWidth),
 			s.Height(s.Fill),
 		).Children(func() {
-			itemsSig := ui.NewSignalFunc(w.activeBarItems, nil)
-			ui.List(itemsSig, func(i activeBarItem) panelPagePath { return i.path }, func(i activeBarItem, r ui.ListRow) {
+			ui.List(w.sig_activeBarItems, func(i activeBarItem) panelPagePath { return i.path }, func(i activeBarItem, r ui.ListRow) {
 				ui.Button("").
 					Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
 					Children(func() {
-						ui.Icon(i.icon).Style(s.Width(23), s.Height(23))
+						ui.Icon(i.icon).Style(s.Width(VerticalActiveBarWidth/2), s.Height(VerticalActiveBarWidth/2))
 					}).
 					Tooltip(i.toolTip).
 					Selected(func() bool {
@@ -213,7 +251,7 @@ func (w *WorkbenchWindow) activeBarView() {
 					})
 			}).
 				Reorder(func(rows []int, to int) {
-					itemsSig.Set(ui.MoveItems(itemsSig.Peek(), rows, to))
+					w.sig_activeBarItems.Set(ui.MoveItems(w.sig_activeBarItems.Peek(), rows, to))
 				})
 
 			ui.Spacer()
@@ -228,11 +266,11 @@ func (w *WorkbenchWindow) activeBarView() {
 func (w *WorkbenchWindow) leftPanelView() {
 	createBarContent := func() {
 		// itemsSig := ui.NewSignalFunc(w.activeBarItems, nil)
-		ui.For(w.activeBarItems, func(i activeBarItem) panelPagePath { return i.path }, func(i activeBarItem) {
+		ui.For(w.sig_activeBarItems, func(i activeBarItem) panelPagePath { return i.path }, func(i activeBarItem) {
 			ui.Button("").
 				Style(s.Padding(0), s.Width(HorizontalActiveBarHeight), s.Height(s.Fill), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
 				Children(func() {
-					ui.Icon(i.icon).Style(s.Width(23), s.Height(23))
+					ui.Icon(i.icon).Style(s.Width(HorizontalActiveBarHeight/2), s.Height(HorizontalActiveBarHeight/2))
 				}).
 				Tooltip(i.toolTip).
 				Selected(func() bool {
@@ -261,12 +299,59 @@ func (w *WorkbenchWindow) leftPanelView() {
 		w.leftPanelRouter.Transition = ui.PageNone
 		w.leftPanelRouter.View(func(r *ui.Route) {
 			switch {
-			case r.Match("panelPath-search"):
-				ui.Button("panelPath-search")
 			case r.Match("panelPath-folders"):
-				fallthrough
+				ui.Row().Children(func() {
+					ui.Text("Folder")
+					ui.Spacer()
+					ui.Button("x")
+					ui.Button("x")
+					ui.Button("x")
+					ui.Button("x")
+					ui.Button("x")
+				}).Style(s.Width(s.Fill), s.Height(30))
+				selectMany := ui.NewSet(w.sig_rootProjectNode.Get()[0].path)
+				ui.Tree(w.sig_rootProjectNode,
+					func(n *projectNode) string { return n.path },
+					func(n *projectNode) []*projectNode { return n.kids },
+					func(n *projectNode, r ui.TreeRow) {
+						r.ListRow.Element().OnClick(func() {
+							println("click")
+						}).OnWindowDoubleClick(func() {
+							println("d click")
+						})
+						ui.Text(n.path)
+					},
+				).SelectMany(selectMany)
+			case r.Match("panelPath-search"):
+				ui.Row().Children(func() {
+					ui.Text("Search")
+					ui.Spacer()
+					ui.Button("x")
+					ui.Button("x")
+					ui.Button("x")
+					ui.Button("x")
+					ui.Button("x")
+				}).Style(s.Width(s.Fill), s.Height(30))
+				ui.Row().Children(func() {
+					ui.Button("^")
+					ui.Column().Children(func() {
+						ui.TextInput(ui.NewSignal("")).
+							Placeholder("Search").
+							OnSubmit(func() {}).
+							Style(s.Width(s.Fill))
+						ui.Row().Children(func() {
+							ui.TextInput(ui.NewSignal("")).
+								Placeholder("Replace").
+								OnSubmit(func() {}).
+								Style(s.Width(s.Fill))
+
+							ui.Button("r")
+						}).
+							Style(s.Width(s.Fill))
+					}).
+						Style(s.Width(s.Fill))
+				})
 			default:
-				ui.Button("panelPath-folders")
 			}
 		})
 	})
@@ -373,6 +458,26 @@ func (w *WorkbenchWindow) centerPanelView() {
 			w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
 		})
 		ui.Spacer()
+		count := 0
+		ui.Button("+1").OnClick(func() {
+			defer func() {
+				count++
+			}()
+			p := fmt.Sprintf("add %v", count)
+			w.set_rootProjectNode.Set(p, false)
+
+			w.sig_rootProjectNode.Update(func(pn []*projectNode) []*projectNode {
+				if pn[0].kids == nil {
+					pn[0].kids = make([]*projectNode, 0)
+				}
+				pn[0].kids = append(pn[0].kids, &projectNode{
+					path: p,
+				})
+				return pn
+			})
+		})
+		ui.Spacer()
+
 	})
 }
 
