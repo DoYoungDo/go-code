@@ -3,7 +3,6 @@ package app
 import (
 	"log"
 
-	"github.com/DoYoungDo/go-code/internal/app"
 	"github.com/DoYoungDo/go-code/internal/icons"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
@@ -14,7 +13,7 @@ import (
 type WorkbenchWindow struct {
 	w *mygo.Window
 
-	app *app.App
+	app *App
 
 	sig_activeBarDirection *ui.Signal[ActiveBarDirection]
 	sig_activeBarHide      *ui.Signal[bool]
@@ -42,17 +41,16 @@ type WorkbenchWindow struct {
 	memo_midSplit   *ui.Memo[float32]
 
 	leftPanelRouter *ui.Router
+
+	activeBarItems []activeBarItem
 }
 
 type ActiveBarDirection = string
 
 const (
 	ABD_Default        ActiveBarDirection = "default"
-	ABD_Default_Top    ActiveBarDirection = "left-top"
-	ABD_Default_Bottom ActiveBarDirection = "left-bottom"
-	ABD_Right          ActiveBarDirection = "right"
-	ABD_Right_Top      ActiveBarDirection = "right-top"
-	ABD_Right_Bottom   ActiveBarDirection = "right-bottom"
+	ABD_Default_Top    ActiveBarDirection = "top"
+	ABD_Default_Bottom ActiveBarDirection = "bottom"
 )
 
 const (
@@ -75,7 +73,16 @@ var (
 	)
 )
 
-func newWorkBench(a *app.App) *WorkbenchWindow {
+type panelPagePath = string
+type activeBarItem struct {
+	path     panelPagePath
+	icon     *ui.SVG
+	toolTip  string
+	title    string
+	dirction ActiveBarDirection
+}
+
+func newWorkBench(a *App) *WorkbenchWindow {
 	workbench := &WorkbenchWindow{
 		app:                    a,
 		sig_activeBarDirection: ui.NewSignal(ABD_Default),
@@ -93,6 +100,22 @@ func newWorkBench(a *app.App) *WorkbenchWindow {
 		sig_midSplit:   ui.NewSignal[float32](220),
 
 		leftPanelRouter: ui.NewRouter(""),
+
+		activeBarItems: []activeBarItem{
+			{
+				path:     "panelPath-folders",
+				icon:     icons.Folders,
+				toolTip:  "Folders",
+				title:    "Folders",
+				dirction: ABD_Default,
+			}, {
+				path:     "panelPath-search",
+				icon:     icons.Search,
+				toolTip:  "Search",
+				title:    "Search",
+				dirction: ABD_Default,
+			},
+		},
 	}
 	workbench.memo_activeBarDirection = ui.NewMemo(func() ActiveBarDirection { return workbench.sig_activeBarDirection.Get() })
 	workbench.memo_activeBarHide = ui.NewMemo(func() bool { return workbench.sig_activeBarHide.Get() })
@@ -115,12 +138,11 @@ func newWorkBench(a *app.App) *WorkbenchWindow {
 func (w *WorkbenchWindow) View() {
 	ui.Column().Style(CommonStyle).Children(func() {
 		// tool bar
-		// ui.Box().Style(ToolBarStyle).Hidden(w.memo_toolBarHide)
 		w.toolBarView()
 		ui.Box().Style(s.Grow(1)).Children(func() {
 			ui.Row().Children(func() {
 				// left active bar
-				w.activeBarView(ABD_Default)
+				w.activeBarView()
 
 				ui.Split(w.sig_leftSplit, func() {
 					w.leftPanelView()
@@ -160,54 +182,43 @@ func (w *WorkbenchWindow) toolBarView() {
 		Style(ToolBarStyle).Hidden(w.memo_toolBarHide)
 }
 
-type panelPagePath = string
-type activeBarItem struct {
-	path    panelPagePath
-	icon    *ui.SVG
-	toolTip string
-}
-
-func (w *WorkbenchWindow) activeBarView(abd ActiveBarDirection) ui.Element {
-	items := []activeBarItem{
-		{
-			path:    "panelPath-folders",
-			icon:    icons.Folders,
-			toolTip: "Folders",
-		}, {
-			path:    "panelPath-search",
-			icon:    icons.Search,
-			toolTip: "Search",
-		},
-	}
-	selected := ui.NewSignal(items[0].path)
-
-	return ui.Box().Hidden(func() bool {
-		return w.memo_activeBarDirection.Get() != abd || w.memo_activeBarHide.Get()
-	}).Style(
-		s.Background(s.RGB(86, 88, 88)),
-		s.Width(VerticalActiveBarWidth),
-		s.Height(s.Fill),
-	).Children(func() {
-		for _, item := range items {
-			ui.Button("").
-				Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
-				Children(func() {
-					ui.Icon(item.icon).Style(s.Width(23), s.Height(23))
-				}).
-				Tooltip(item.toolTip).
-				Selected(func() bool {
-					return selected.Get() == item.path
-				}).
-				OnClick(func() {
-					selected.Set(item.path)
-					w.leftPanelRouter.Replace(item.path)
+func (w *WorkbenchWindow) activeBarView() {
+	memo := ui.NewMemo(func() bool {
+		return w.memo_activeBarDirection.Get() == ABD_Default && !w.memo_activeBarHide.Get()
+	})
+	ui.Show(memo, func() {
+		ui.Box().Style(
+			s.Background(s.RGB(86, 88, 88)),
+			s.Width(VerticalActiveBarWidth),
+			s.Height(s.Fill),
+		).Children(func() {
+			itemsSig := ui.NewSignalFunc(w.activeBarItems, nil)
+			selected := ui.NewSignal(w.activeBarItems[0].path)
+			ui.List(itemsSig, func(i activeBarItem) panelPagePath { return i.path }, func(i activeBarItem, r ui.ListRow) {
+				ui.Button("").
+					Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
+					Children(func() {
+						ui.Icon(i.icon).Style(s.Width(23), s.Height(23))
+					}).
+					Tooltip(i.toolTip).
+					Selected(func() bool {
+						return selected.Get() == i.path
+					}).
+					OnClick(func() {
+						selected.Set(i.path)
+						w.leftPanelRouter.Replace(i.path)
+					})
+			}).
+				Reorder(func(rows []int, to int) {
+					itemsSig.Set(ui.MoveItems(itemsSig.Peek(), rows, to))
 				})
-		}
-		ui.Spacer()
-		ui.Button("").Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
-			Children(func() {
-				ui.Icon(icons.Setting).Style(s.Width(23), s.Height(23))
-			}).Tooltip("Setting").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+
+			ui.Spacer()
+			ui.Button("").Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
+				Children(func() {
+					ui.Icon(icons.Setting).Style(s.Width(23), s.Height(23))
+				}).Tooltip("Setting").Style(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+		})
 	})
 }
 
@@ -313,15 +324,6 @@ func (w *WorkbenchWindow) centerPanelView() {
 		ui.Button("active bar let bottom").OnClick(func() {
 			w.sig_activeBarDirection.Set(ABD_Default_Bottom)
 		})
-		ui.Button("active bar right").OnClick(func() {
-			w.sig_activeBarDirection.Set(ABD_Right)
-		})
-		ui.Button("active bar right top").OnClick(func() {
-			w.sig_activeBarDirection.Set(ABD_Right_Top)
-		})
-		ui.Button("active bar right bottom").OnClick(func() {
-			w.sig_activeBarDirection.Set(ABD_Right_Bottom)
-		})
 		ui.Spacer()
 		ui.Button("left panle visibble").OnClick(func() {
 			w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
@@ -377,7 +379,7 @@ func (w *WorkbenchWindow) createMenu() *mygo.Menu {
 	})
 }
 
-func NewWindow(a *app.App) *mygo.Window {
+func NewWindow(a *App) *mygo.Window {
 	workbench := newWorkBench(a)
 
 	w := mygo.NewWindow(mygo.WindowOptions{
