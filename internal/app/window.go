@@ -43,6 +43,9 @@ type WorkbenchWindow struct {
 	leftPanelRouter *ui.Router
 
 	activeBarItems []activeBarItem
+
+	sig_activeBarSelect  *ui.Signal[panelPagePath]
+	memo_activeBarSelect *ui.Memo[panelPagePath]
 }
 
 type ActiveBarDirection = string
@@ -83,6 +86,20 @@ type activeBarItem struct {
 }
 
 func newWorkBench(a *App) *WorkbenchWindow {
+	activeBarItems := []activeBarItem{
+		{
+			path:     "panelPath-folders",
+			icon:     icons.Folders,
+			toolTip:  "Folders",
+			title:    "Folders",
+			dirction: ABD_Default,
+		}, {
+			path:     "panelPath-search",
+			icon:     icons.Search,
+			toolTip:  "Search",
+			title:    "Search",
+			dirction: ABD_Default,
+		}}
 	workbench := &WorkbenchWindow{
 		app:                    a,
 		sig_activeBarDirection: ui.NewSignal(ABD_Default),
@@ -101,21 +118,8 @@ func newWorkBench(a *App) *WorkbenchWindow {
 
 		leftPanelRouter: ui.NewRouter(""),
 
-		activeBarItems: []activeBarItem{
-			{
-				path:     "panelPath-folders",
-				icon:     icons.Folders,
-				toolTip:  "Folders",
-				title:    "Folders",
-				dirction: ABD_Default,
-			}, {
-				path:     "panelPath-search",
-				icon:     icons.Search,
-				toolTip:  "Search",
-				title:    "Search",
-				dirction: ABD_Default,
-			},
-		},
+		activeBarItems:      activeBarItems,
+		sig_activeBarSelect: ui.NewSignal(activeBarItems[0].path),
 	}
 	workbench.memo_activeBarDirection = ui.NewMemo(func() ActiveBarDirection { return workbench.sig_activeBarDirection.Get() })
 	workbench.memo_activeBarHide = ui.NewMemo(func() bool { return workbench.sig_activeBarHide.Get() })
@@ -131,6 +135,7 @@ func newWorkBench(a *App) *WorkbenchWindow {
 	workbench.memo_rightSplit = ui.NewMemo(func() float32 { return workbench.sig_rightSplit.Get() })
 	workbench.memo_midSplit = ui.NewMemo(func() float32 { return workbench.sig_midSplit.Get() })
 	workbench.memo_midSplit = ui.NewMemo(func() float32 { return workbench.sig_midSplit.Get() })
+	workbench.memo_activeBarSelect = ui.NewMemo(func() panelPagePath { return workbench.sig_activeBarSelect.Get() })
 
 	return workbench
 }
@@ -183,17 +188,15 @@ func (w *WorkbenchWindow) toolBarView() {
 }
 
 func (w *WorkbenchWindow) activeBarView() {
-	memo := ui.NewMemo(func() bool {
+	ui.Show(func() bool {
 		return w.memo_activeBarDirection.Get() == ABD_Default && !w.memo_activeBarHide.Get()
-	})
-	ui.Show(memo, func() {
+	}, func() {
 		ui.Box().Style(
 			s.Background(s.RGB(86, 88, 88)),
 			s.Width(VerticalActiveBarWidth),
 			s.Height(s.Fill),
 		).Children(func() {
 			itemsSig := ui.NewSignalFunc(w.activeBarItems, nil)
-			selected := ui.NewSignal(w.activeBarItems[0].path)
 			ui.List(itemsSig, func(i activeBarItem) panelPagePath { return i.path }, func(i activeBarItem, r ui.ListRow) {
 				ui.Button("").
 					Style(s.Padding(0), s.Width(s.Fill), s.Height(VerticalActiveBarWidth), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
@@ -202,10 +205,10 @@ func (w *WorkbenchWindow) activeBarView() {
 					}).
 					Tooltip(i.toolTip).
 					Selected(func() bool {
-						return selected.Get() == i.path
+						return w.sig_activeBarSelect.Get() == i.path
 					}).
 					OnClick(func() {
-						selected.Set(i.path)
+						w.sig_activeBarSelect.Set(i.path)
 						w.leftPanelRouter.Replace(i.path)
 					})
 			}).
@@ -223,6 +226,37 @@ func (w *WorkbenchWindow) activeBarView() {
 }
 
 func (w *WorkbenchWindow) leftPanelView() {
+	createBarContent := func() {
+		// itemsSig := ui.NewSignalFunc(w.activeBarItems, nil)
+		ui.For(w.activeBarItems, func(i activeBarItem) panelPagePath { return i.path }, func(i activeBarItem) {
+			ui.Button("").
+				Style(s.Padding(0), s.Width(HorizontalActiveBarHeight), s.Height(s.Fill), s.Background(s.Transparent), s.BorderColor(s.Transparent)).
+				Children(func() {
+					ui.Icon(i.icon).Style(s.Width(23), s.Height(23))
+				}).
+				Tooltip(i.toolTip).
+				Selected(func() bool {
+					return w.sig_activeBarSelect.Get() == i.path
+				}).
+				OnClick(func() {
+					w.sig_activeBarSelect.Set(i.path)
+					w.leftPanelRouter.Replace(i.path)
+				})
+		})
+	}
+	createBar := func(abd ActiveBarDirection) {
+		ui.Show(func() bool {
+			return w.memo_activeBarDirection.Get() == abd && !w.memo_activeBarHide.Get()
+		}, func() {
+			ui.Row().Style(
+				s.Background(s.RGB(86, 88, 88)),
+				s.Width(s.Fill),
+				s.Height(HorizontalActiveBarHeight),
+			).Children(createBarContent)
+		})
+	}
+
+	createBar(ABD_Default_Top)
 	ui.ScrollView().Style(CommonStyle).Children(func() {
 		w.leftPanelRouter.Transition = ui.PageNone
 		w.leftPanelRouter.View(func(r *ui.Route) {
@@ -236,6 +270,7 @@ func (w *WorkbenchWindow) leftPanelView() {
 			}
 		})
 	})
+	createBar(ABD_Default_Bottom)
 }
 
 func (w *WorkbenchWindow) rightPanelView() {
@@ -317,12 +352,15 @@ func (w *WorkbenchWindow) centerPanelView() {
 		})
 		ui.Button("active bar left").OnClick(func() {
 			w.sig_activeBarDirection.Set(ABD_Default)
+			w.sig_activeBarHide.Set(false)
 		})
 		ui.Button("active bar left top").OnClick(func() {
 			w.sig_activeBarDirection.Set(ABD_Default_Top)
+			w.sig_activeBarHide.Set(false)
 		})
 		ui.Button("active bar let bottom").OnClick(func() {
 			w.sig_activeBarDirection.Set(ABD_Default_Bottom)
+			w.sig_activeBarHide.Set(false)
 		})
 		ui.Spacer()
 		ui.Button("left panle visibble").OnClick(func() {
