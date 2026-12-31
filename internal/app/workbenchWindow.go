@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -115,7 +116,7 @@ func newWorkBench(a *App) *WorkbenchWindow {
 	sig_statusBarHide := ui.NewSignal(false)
 
 	sig_leftPanelHide := ui.NewSignal(false)
-	sig_rightPanelHide := ui.NewSignal(true)
+	sig_rightPanelHide := ui.NewSignal(false)
 	sig_bottomPanelHide := ui.NewSignal(true)
 
 	sig_leftSplit := ui.NewSignal[float32](220)
@@ -398,6 +399,62 @@ func (w *WorkbenchWindow) leftPanelView() {
 }
 
 func (w *WorkbenchWindow) rightPanelView() {
+	// ui.TabPanels(tab, func() {
+	ui.Text("mid panle")
+	ui.Button("tool bar visible").OnClick(func() {
+		w.sig_toolBarHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Button("status bar visible").OnClick(func() {
+		w.sig_statusBarHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Spacer()
+	ui.Button("active bar visible").OnClick(func() {
+		w.sig_activeBarHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Button("active bar left").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Default)
+		w.sig_activeBarHide.Set(false)
+	})
+	ui.Button("active bar left top").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Default_Top)
+		w.sig_activeBarHide.Set(false)
+	})
+	ui.Button("active bar let bottom").OnClick(func() {
+		w.sig_activeBarDirection.Set(ABD_Default_Bottom)
+		w.sig_activeBarHide.Set(false)
+	})
+	ui.Spacer()
+	ui.Button("left panle visibble").OnClick(func() {
+		w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Button("right panle visibble").OnClick(func() {
+		w.sig_rightPanelHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Button("bottom panle visibble").OnClick(func() {
+		w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
+	})
+	ui.Spacer()
+	count := 0
+	ui.Button("+1").OnClick(func() {
+		defer func() {
+			count++
+		}()
+		p := fmt.Sprintf("add %v", count)
+		w.set_rootProjectNode.Set(p, false)
+
+		w.sig_rootProjectNode.Update(func(pn []*projectNode) []*projectNode {
+			if pn[0].kids == nil {
+				pn[0].kids = make([]*projectNode, 0)
+			}
+			pn[0].kids = append(pn[0].kids, &projectNode{
+				path: p,
+			})
+			return pn
+		})
+	})
+	ui.Spacer()
+
+	// })
 }
 
 func (w *WorkbenchWindow) bottomPanelView() {
@@ -470,63 +527,6 @@ func (w *WorkbenchWindow) centerPanelView() {
 		}
 		ui.TabPanels(w.sig_openTab, tabCreators()...)
 	})
-
-	// ui.TabPanels(tab, func() {
-	// 	ui.Text("mid panle")
-	// 	ui.Button("tool bar visible").OnClick(func() {
-	// 		w.sig_toolBarHide.Update(func(b bool) bool { return !b })
-	// 	})
-	// 	ui.Button("status bar visible").OnClick(func() {
-	// 		w.sig_statusBarHide.Update(func(b bool) bool { return !b })
-	// 	})
-	// 	ui.Spacer()
-	// 	ui.Button("active bar visible").OnClick(func() {
-	// 		w.sig_activeBarHide.Update(func(b bool) bool { return !b })
-	// 	})
-	// 	ui.Button("active bar left").OnClick(func() {
-	// 		w.sig_activeBarDirection.Set(ABD_Default)
-	// 		w.sig_activeBarHide.Set(false)
-	// 	})
-	// 	ui.Button("active bar left top").OnClick(func() {
-	// 		w.sig_activeBarDirection.Set(ABD_Default_Top)
-	// 		w.sig_activeBarHide.Set(false)
-	// 	})
-	// 	ui.Button("active bar let bottom").OnClick(func() {
-	// 		w.sig_activeBarDirection.Set(ABD_Default_Bottom)
-	// 		w.sig_activeBarHide.Set(false)
-	// 	})
-	// 	ui.Spacer()
-	// 	ui.Button("left panle visibble").OnClick(func() {
-	// 		w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
-	// 	})
-	// 	ui.Button("right panle visibble").OnClick(func() {
-	// 		w.sig_rightPanelHide.Update(func(b bool) bool { return !b })
-	// 	})
-	// 	ui.Button("bottom panle visibble").OnClick(func() {
-	// 		w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
-	// 	})
-	// 	ui.Spacer()
-	// 	count := 0
-	// 	ui.Button("+1").OnClick(func() {
-	// 		defer func() {
-	// 			count++
-	// 		}()
-	// 		p := fmt.Sprintf("add %v", count)
-	// 		w.set_rootProjectNode.Set(p, false)
-
-	// 		w.sig_rootProjectNode.Update(func(pn []*projectNode) []*projectNode {
-	// 			if pn[0].kids == nil {
-	// 				pn[0].kids = make([]*projectNode, 0)
-	// 			}
-	// 			pn[0].kids = append(pn[0].kids, &projectNode{
-	// 				path: p,
-	// 			})
-	// 			return pn
-	// 		})
-	// 	})
-	// 	ui.Spacer()
-
-	// })
 }
 
 func (w *WorkbenchWindow) createMenu() *mygo.Menu {
