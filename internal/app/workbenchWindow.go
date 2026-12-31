@@ -51,6 +51,9 @@ type WorkbenchWindow struct {
 
 	sig_rootProjectNode *ui.Signal[[]*projectNode]
 	set_rootProjectNode *ui.Set[string]
+
+	sig_openTabs *ui.Signal[[]*openTab]
+	sig_openTab  *ui.Signal[int]
 }
 
 type ActiveBarDirection = string
@@ -97,6 +100,12 @@ type projectNode struct {
 	kids  []*projectNode
 }
 
+type openTab struct {
+	path      string
+	isPreview bool
+	isLazy    bool
+}
+
 func newWorkBench(a *App) *WorkbenchWindow {
 
 	sig_activeBarDirection := ui.NewSignal(ABD_Default)
@@ -132,6 +141,9 @@ func newWorkBench(a *App) *WorkbenchWindow {
 	sig_activeBarSelect := ui.NewSignal(activeBarItems[0].path)
 
 	sig_rootProjectNode := ui.NewSignalFunc([]*projectNode{}, nil)
+
+	sig_openTabs := ui.NewSignalFunc([]*openTab{}, nil)
+	set_openTab := ui.NewSignal(-1)
 
 	workbench := &WorkbenchWindow{
 		app:                     a,
@@ -175,6 +187,9 @@ func newWorkBench(a *App) *WorkbenchWindow {
 		sig_rootProjectNode: sig_rootProjectNode,
 
 		set_rootProjectNode: ui.NewSet(""),
+
+		sig_openTabs: sig_openTabs,
+		sig_openTab:  set_openTab,
 	}
 
 	return workbench
@@ -324,7 +339,13 @@ func (w *WorkbenchWindow) leftPanelView() {
 									expand.Add(n.path)
 								}
 							} else {
-
+								w.sig_openTabs.Update(func(ot []*openTab) []*openTab {
+									return append(ot, &openTab{
+										path:      n.path,
+										isPreview: true,
+									})
+								})
+								w.sig_openTab.Update(func(i int) int { return i + 1 })
 							}
 						}).OnPointer(func(pe ui.PointerEvent) {
 							if pe.Kind == ui.PointerPress && pe.Clicks == 2 {
@@ -413,40 +434,41 @@ func (w *WorkbenchWindow) bottomPanelView() {
 }
 
 func (w *WorkbenchWindow) centerPanelView() {
-	tab := ui.NewSignal(0)
-
-	// tabs := ui.Tabs(tab, "General", "Output")
-	tabs := ui.TabsBase(tab)
-	tabs.OnClose(func(i int) {
-		// println("close")
-	})
+	tabs := ui.TabsBase(w.sig_openTab)
+	tabs.OnClose(func(i int) {})
 	tabs.List.Style(s.Direction(s.Horizontal), s.Gap(4)).
 		Children(func() {
-			// ui.For(app.files, File.Path, func(f File) {
-			tabs.Tab().Label("control").
-				Style().
-				Children(func() {
-					ui.Text("control")
-					tabs.CloseButton().
-						Style(s.Padding(10)).
-						Children(func() { ui.Text("×") })
-				})
-			tabs.Tab().Label("control2").
-				Style().
-				Children(func() {
-					ui.Text("control2")
-					tabs.CloseButton().
-						Style(s.Padding(10)).
-						Children(func() { ui.Text("×") })
-				})
-			// })
+			ui.For(w.sig_openTabs, func(t *openTab) string { return t.path }, func(t *openTab) {
+				tabs.Tab().
+					Style().
+					Children(func() {
+						ui.Text(t.path)
+						tabs.CloseButton().
+							Style(s.Padding(10)).
+							Children(func() { ui.Text("×") })
+					})
+				// tabs.Tab().Label("control2").
+				// 	Style().
+				// 	Children(func() {
+				// 		ui.Text("control2")
+				// 		tabs.CloseButton().
+				// 			Style(s.Padding(10)).
+				// 			Children(func() { ui.Text("×") })
+				// 	})
+			})
 		})
-	// ui.DynamicOn(tab.Get(), func() {
-
-	// })
-	ui.TabPanels(tab, func() {
-		ui.Segmented(tab, "1", "2", "3")
-
+	ui.Dynamic(func() {
+		tabs := w.sig_openTabs.Get()
+		tabCreators := func() []func() {
+			fns := make([]func(), 0)
+			for _, tab := range tabs {
+				fns = append(fns, func() {
+					ui.Text(tab.path)
+				})
+			}
+			return fns
+		}
+		ui.TabPanels(w.sig_openTab, tabCreators()...)
 	})
 
 	// ui.TabPanels(tab, func() {
