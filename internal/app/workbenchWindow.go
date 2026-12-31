@@ -1,8 +1,9 @@
 package app
 
 import (
-	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 
 	"github.com/DoYoungDo/go-code/internal/icons"
 	"github.com/egoist/mygo"
@@ -90,8 +91,10 @@ type activeBarItem struct {
 }
 
 type projectNode struct {
-	path string
-	kids []*projectNode
+	path  string
+	name  string
+	isDir bool
+	kids  []*projectNode
 }
 
 func newWorkBench(a *App) *WorkbenchWindow {
@@ -128,9 +131,7 @@ func newWorkBench(a *App) *WorkbenchWindow {
 	sig_activeBarItems := ui.NewSignalFunc(activeBarItems, nil)
 	sig_activeBarSelect := ui.NewSignal(activeBarItems[0].path)
 
-	sig_rootProjectNode := ui.NewSignalFunc([]*projectNode{
-		{path: "main.go"},
-	}, nil)
+	sig_rootProjectNode := ui.NewSignalFunc([]*projectNode{}, nil)
 
 	workbench := &WorkbenchWindow{
 		app:                     a,
@@ -173,7 +174,7 @@ func newWorkBench(a *App) *WorkbenchWindow {
 
 		sig_rootProjectNode: sig_rootProjectNode,
 
-		set_rootProjectNode: ui.NewSet(sig_rootProjectNode.Get()[0].path),
+		set_rootProjectNode: ui.NewSet(""),
 	}
 
 	return workbench
@@ -309,19 +310,36 @@ func (w *WorkbenchWindow) leftPanelView() {
 					ui.Button("x")
 					ui.Button("x")
 				}).Style(s.Width(s.Fill), s.Height(30))
-				selectMany := ui.NewSet(w.sig_rootProjectNode.Get()[0].path)
+
+				expand := ui.NewSet("")
 				ui.Tree(w.sig_rootProjectNode,
 					func(n *projectNode) string { return n.path },
 					func(n *projectNode) []*projectNode { return n.kids },
 					func(n *projectNode, r ui.TreeRow) {
 						r.ListRow.Element().OnClick(func() {
-							println("click")
-						}).OnWindowDoubleClick(func() {
-							println("d click")
+							if n.isDir {
+								if r.Expanded() {
+									expand.Delete(n.path)
+								} else {
+									expand.Add(n.path)
+								}
+							} else {
+
+							}
+						}).OnPointer(func(pe ui.PointerEvent) {
+							if pe.Kind == ui.PointerPress && pe.Clicks == 2 {
+								println("d cllick")
+							} else if pe.Kind == ui.PointerPress && pe.Button == 1 {
+								println("r cllick")
+							}
 						})
-						ui.Text(n.path)
-					},
-				).SelectMany(selectMany)
+						ui.Icon(icons.Folders)
+						ui.Text(n.name)
+						ui.Spacer()
+						ui.Text("m")
+					}).
+					Expanded(expand).
+					SelectMany(w.set_rootProjectNode)
 			case r.Match("panelPath-search"):
 				ui.Row().Children(func() {
 					ui.Text("Search")
@@ -406,7 +424,7 @@ func (w *WorkbenchWindow) centerPanelView() {
 		Children(func() {
 			// ui.For(app.files, File.Path, func(f File) {
 			tabs.Tab().Label("control").
-				Style(s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.RGB(51, 130, 175))).
+				Style().
 				Children(func() {
 					ui.Text("control")
 					tabs.CloseButton().
@@ -423,62 +441,70 @@ func (w *WorkbenchWindow) centerPanelView() {
 				})
 			// })
 		})
-	ui.TabPanels(tab, func() {
-		ui.Text("mid panle")
-		ui.Button("tool bar visible").OnClick(func() {
-			w.sig_toolBarHide.Update(func(b bool) bool { return !b })
-		})
-		ui.Button("status bar visible").OnClick(func() {
-			w.sig_statusBarHide.Update(func(b bool) bool { return !b })
-		})
-		ui.Spacer()
-		ui.Button("active bar visible").OnClick(func() {
-			w.sig_activeBarHide.Update(func(b bool) bool { return !b })
-		})
-		ui.Button("active bar left").OnClick(func() {
-			w.sig_activeBarDirection.Set(ABD_Default)
-			w.sig_activeBarHide.Set(false)
-		})
-		ui.Button("active bar left top").OnClick(func() {
-			w.sig_activeBarDirection.Set(ABD_Default_Top)
-			w.sig_activeBarHide.Set(false)
-		})
-		ui.Button("active bar let bottom").OnClick(func() {
-			w.sig_activeBarDirection.Set(ABD_Default_Bottom)
-			w.sig_activeBarHide.Set(false)
-		})
-		ui.Spacer()
-		ui.Button("left panle visibble").OnClick(func() {
-			w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
-		})
-		ui.Button("right panle visibble").OnClick(func() {
-			w.sig_rightPanelHide.Update(func(b bool) bool { return !b })
-		})
-		ui.Button("bottom panle visibble").OnClick(func() {
-			w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
-		})
-		ui.Spacer()
-		count := 0
-		ui.Button("+1").OnClick(func() {
-			defer func() {
-				count++
-			}()
-			p := fmt.Sprintf("add %v", count)
-			w.set_rootProjectNode.Set(p, false)
+	// ui.DynamicOn(tab.Get(), func() {
 
-			w.sig_rootProjectNode.Update(func(pn []*projectNode) []*projectNode {
-				if pn[0].kids == nil {
-					pn[0].kids = make([]*projectNode, 0)
-				}
-				pn[0].kids = append(pn[0].kids, &projectNode{
-					path: p,
-				})
-				return pn
-			})
-		})
-		ui.Spacer()
+	// })
+	ui.TabPanels(tab, func() {
+		ui.Segmented(tab, "1", "2", "3")
 
 	})
+
+	// ui.TabPanels(tab, func() {
+	// 	ui.Text("mid panle")
+	// 	ui.Button("tool bar visible").OnClick(func() {
+	// 		w.sig_toolBarHide.Update(func(b bool) bool { return !b })
+	// 	})
+	// 	ui.Button("status bar visible").OnClick(func() {
+	// 		w.sig_statusBarHide.Update(func(b bool) bool { return !b })
+	// 	})
+	// 	ui.Spacer()
+	// 	ui.Button("active bar visible").OnClick(func() {
+	// 		w.sig_activeBarHide.Update(func(b bool) bool { return !b })
+	// 	})
+	// 	ui.Button("active bar left").OnClick(func() {
+	// 		w.sig_activeBarDirection.Set(ABD_Default)
+	// 		w.sig_activeBarHide.Set(false)
+	// 	})
+	// 	ui.Button("active bar left top").OnClick(func() {
+	// 		w.sig_activeBarDirection.Set(ABD_Default_Top)
+	// 		w.sig_activeBarHide.Set(false)
+	// 	})
+	// 	ui.Button("active bar let bottom").OnClick(func() {
+	// 		w.sig_activeBarDirection.Set(ABD_Default_Bottom)
+	// 		w.sig_activeBarHide.Set(false)
+	// 	})
+	// 	ui.Spacer()
+	// 	ui.Button("left panle visibble").OnClick(func() {
+	// 		w.sig_leftPanelHide.Update(func(b bool) bool { return !b })
+	// 	})
+	// 	ui.Button("right panle visibble").OnClick(func() {
+	// 		w.sig_rightPanelHide.Update(func(b bool) bool { return !b })
+	// 	})
+	// 	ui.Button("bottom panle visibble").OnClick(func() {
+	// 		w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
+	// 	})
+	// 	ui.Spacer()
+	// 	count := 0
+	// 	ui.Button("+1").OnClick(func() {
+	// 		defer func() {
+	// 			count++
+	// 		}()
+	// 		p := fmt.Sprintf("add %v", count)
+	// 		w.set_rootProjectNode.Set(p, false)
+
+	// 		w.sig_rootProjectNode.Update(func(pn []*projectNode) []*projectNode {
+	// 			if pn[0].kids == nil {
+	// 				pn[0].kids = make([]*projectNode, 0)
+	// 			}
+	// 			pn[0].kids = append(pn[0].kids, &projectNode{
+	// 				path: p,
+	// 			})
+	// 			return pn
+	// 		})
+	// 	})
+	// 	ui.Spacer()
+
+	// })
 }
 
 func (w *WorkbenchWindow) createMenu() *mygo.Menu {
@@ -499,10 +525,53 @@ func (w *WorkbenchWindow) createMenu() *mygo.Menu {
 						Parent:    win,
 						Title:     "Import",
 						Directory: true,
-						Multiple:  true,
+						Multiple:  false,
 					}) // nil when canceled
 
-					println(paths[0], err)
+					if err != nil {
+						log.Fatal(err)
+					}
+
+					if len(paths) == 0 {
+						return
+					}
+
+					var fillPathDir func(dir string) []*projectNode
+					fillPathDir = func(dir string) []*projectNode {
+						kids := make([]*projectNode, 0)
+						items, err := os.ReadDir(dir)
+						if err != nil {
+							return nil
+						}
+						for _, item := range items {
+							subDir := filepath.Join(dir, item.Name())
+							var subKids []*projectNode = nil
+							if item.IsDir() {
+								subKids = append([]*projectNode{}, fillPathDir(subDir)...)
+							}
+							node := &projectNode{
+								path:  subDir,
+								name:  item.Name(),
+								isDir: item.IsDir(),
+								kids:  subKids,
+							}
+							kids = append(kids, node)
+						}
+
+						return kids
+					}
+
+					projectPath := paths[0]
+					node := &projectNode{
+						path:  projectPath,
+						name:  filepath.Base(projectPath),
+						kids:  fillPathDir(projectPath),
+						isDir: true,
+					}
+
+					w.sig_rootProjectNode.Set([]*projectNode{node})
+
+					// println(paths[0], err)
 				},
 			},
 			mygo.Separator(),
