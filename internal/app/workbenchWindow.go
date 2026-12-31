@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 type WorkbenchWindow struct {
@@ -55,6 +55,10 @@ type WorkbenchWindow struct {
 
 	sig_openTabs *ui.Signal[[]*openTab]
 	sig_openTab  *ui.Signal[int]
+
+	sig_miniMapDirection  *ui.Signal[ActiveBarDirection]
+	memo_miniMapDirection *ui.Memo[ActiveBarDirection]
+	sig_miniMapHide       *ui.Signal[bool]
 }
 
 type ActiveBarDirection = string
@@ -63,6 +67,13 @@ const (
 	ABD_Default        ActiveBarDirection = "default"
 	ABD_Default_Top    ActiveBarDirection = "top"
 	ABD_Default_Bottom ActiveBarDirection = "bottom"
+)
+
+type MiniMapDirection = string
+
+const (
+	MMD_default MiniMapDirection = "right"
+	MMD_Left    MiniMapDirection = "left"
 )
 
 const (
@@ -102,7 +113,7 @@ type projectNode struct {
 }
 
 type openTab struct {
-	path      string
+	projectNode
 	isPreview bool
 	isLazy    bool
 }
@@ -145,6 +156,9 @@ func newWorkBench(a *App) *WorkbenchWindow {
 
 	sig_openTabs := ui.NewSignalFunc([]*openTab{}, nil)
 	set_openTab := ui.NewSignal(-1)
+
+	sig_miniMapDirection := ui.NewSignal(MMD_default)
+	sig_miniMapHide := ui.NewSignal(true)
 
 	workbench := &WorkbenchWindow{
 		app:                     a,
@@ -191,6 +205,11 @@ func newWorkBench(a *App) *WorkbenchWindow {
 
 		sig_openTabs: sig_openTabs,
 		sig_openTab:  set_openTab,
+
+		sig_miniMapDirection:  sig_miniMapDirection,
+		memo_miniMapDirection: ui.NewMemo(func() ActiveBarDirection { return sig_miniMapDirection.Get() }),
+
+		sig_miniMapHide: sig_miniMapHide,
 	}
 
 	return workbench
@@ -341,12 +360,26 @@ func (w *WorkbenchWindow) leftPanelView() {
 								}
 							} else {
 								w.sig_openTabs.Update(func(ot []*openTab) []*openTab {
+									for _, o := range ot {
+										if o.path == n.path {
+											return ot
+										}
+									}
 									return append(ot, &openTab{
-										path:      n.path,
-										isPreview: true,
+										projectNode: *n,
+										isPreview:   true,
 									})
 								})
-								w.sig_openTab.Update(func(i int) int { return i + 1 })
+
+								w.sig_openTab.Set(func() int {
+									tbs := w.sig_openTabs.Peek()
+									for i, tb := range tbs {
+										if tb.path == n.path {
+											return i
+										}
+									}
+									return -1
+								}())
 							}
 						}).OnPointer(func(pe ui.PointerEvent) {
 							if pe.Kind == ui.PointerPress && pe.Clicks == 2 {
@@ -434,23 +467,14 @@ func (w *WorkbenchWindow) rightPanelView() {
 		w.sig_bottomPanelHide.Update(func(b bool) bool { return !b })
 	})
 	ui.Spacer()
-	count := 0
-	ui.Button("+1").OnClick(func() {
-		defer func() {
-			count++
-		}()
-		p := fmt.Sprintf("add %v", count)
-		w.set_rootProjectNode.Set(p, false)
-
-		w.sig_rootProjectNode.Update(func(pn []*projectNode) []*projectNode {
-			if pn[0].kids == nil {
-				pn[0].kids = make([]*projectNode, 0)
-			}
-			pn[0].kids = append(pn[0].kids, &projectNode{
-				path: p,
-			})
-			return pn
-		})
+	ui.Button("mini map default").OnClick(func() {
+		w.sig_miniMapDirection.Set(MMD_default)
+	})
+	ui.Button("mini map left").OnClick(func() {
+		w.sig_miniMapDirection.Set(MMD_Left)
+	})
+	ui.Button("mini map visible").OnClick(func() {
+		w.sig_miniMapHide.Update(func(b bool) bool { return !b })
 	})
 	ui.Spacer()
 
@@ -499,19 +523,11 @@ func (w *WorkbenchWindow) centerPanelView() {
 				tabs.Tab().
 					Style().
 					Children(func() {
-						ui.Text(t.path)
+						ui.Text(t.name)
 						tabs.CloseButton().
 							Style(s.Padding(10)).
 							Children(func() { ui.Text("×") })
 					})
-				// tabs.Tab().Label("control2").
-				// 	Style().
-				// 	Children(func() {
-				// 		ui.Text("control2")
-				// 		tabs.CloseButton().
-				// 			Style(s.Padding(10)).
-				// 			Children(func() { ui.Text("×") })
-				// 	})
 			})
 		})
 	ui.Dynamic(func() {
@@ -520,7 +536,35 @@ func (w *WorkbenchWindow) centerPanelView() {
 			fns := make([]func(), 0)
 			for _, tab := range tabs {
 				fns = append(fns, func() {
-					ui.Text(tab.path)
+					code, _ := os.ReadFile(tab.path)
+					buf := editor.NewBuffer(string(code))
+					buf.SetLanguage(editor.LanguageFor(tab.path))
+					st := &editor.State{Buffer: buf, WrapGuides: []int{100}}
+
+					ui.Show(func() bool {
+						return w.sig_miniMapDirection.Get() == MMD_default
+					}, func() {
+						ui.ZStack().
+							Style(s.Width(s.Fill), s.Height(s.Fill)).
+							Children(func() {
+								editor.View(st).
+									Style(s.Width(s.Fill), s.Height(s.Fill))
+
+								editor.Minimap(st).
+									Hidden(w.sig_miniMapHide).
+									Style(s.Height(s.Fill), s.Position(s.Absolute), s.Right(2))
+							})
+					}, func() {
+						ui.Row().Children(func() {
+							editor.Minimap(st).
+								Hidden(w.sig_miniMapHide).
+								Style(s.Height(s.Fill))
+							editor.View(st).
+								Style(CommonStyle)
+						}).
+							Style(CommonStyle)
+					})
+
 				})
 			}
 			return fns
